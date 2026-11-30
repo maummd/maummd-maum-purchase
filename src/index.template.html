@@ -123,7 +123,11 @@ input:disabled{background:#F2F3F0;color:var(--sub)}
 .sg th{background:#FFD84D;color:#1B2623;font-weight:800;padding:8px 3px;border-right:1.5px solid #1B2623;border-bottom:2px solid #1B2623;text-align:center;font-size:13.5px}.sg th:last-child,.sg-c:last-child{border-right:none}
 .sg th.sat{background:#CFE3FF;color:#1D5FC2}.sg th.sun{background:#FFD3D3;color:#C62828}.sg th.today{background:#FF8A3D;color:#fff}
 .sg-c{border-right:1.5px solid #1B2623;vertical-align:middle;text-align:center;padding:9px 4px;height:80px;cursor:pointer;position:relative;background:#fff}.sg-c:active{background:#FFF7EE}
-.sg-c.today{box-shadow:inset 0 0 0 3px #FF8A3D}.sg-c.rest{background:repeating-linear-gradient(135deg,#FAFAF8 0 8px,#F1F2EE 8px 16px)}
+.sg-c.today{box-shadow:inset 0 0 0 3px #FF8A3D}.sg-c.sel{box-shadow:inset 0 0 0 3px #2F5D50;background:#EEF6F2}
+.sg-ed{background:#fff;border:2px solid #2F5D50;border-radius:14px;padding:12px;margin:-4px 0 12px}.sg-ed select{font-size:15.5px;padding:9px 10px}
+.sg-lines{margin-top:10px}.sg-line{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)}.sg-line b{min-width:26px;text-align:center;font-size:17px}
+.qb{width:38px;height:38px;border-radius:12px;border:1.5px solid #2F5D50;background:#fff;color:#2F5D50;font-size:20px;font-weight:800;cursor:pointer;line-height:1}
+.sg-new{margin-top:10px;background:#FFF8E6;border-radius:12px;padding:8px 10px}.chip.on{background:#2F5D50;color:#fff;border-color:#2F5D50}.sg-c.rest{background:repeating-linear-gradient(135deg,#FAFAF8 0 8px,#F1F2EE 8px 16px)}
 .sg-m{line-height:1.35;word-break:keep-all;font-weight:600;color:#1B2623}.sg-m b{display:inline-block;margin-left:2px;padding:0 6px;border-radius:99px;background:#FFE7D3;color:#D9541E;font-size:.95em}
 .sg-x{font-size:24px;font-weight:900;color:#C3C8C4}.sg-n{font-size:11.5px;color:#8A938E}
 .sg-st{position:absolute;top:3px;right:3px;font-size:10.5px;font-weight:700;border-radius:6px;padding:0 5px;background:#D7F5E6;color:#0E7A50}.sg-c.received .sg-st{background:#12A36B;color:#fff}
@@ -956,12 +960,47 @@ function planDay(ds){
   if(+d.guests>0)add(resolveItem(d.menu).name,+d.guests);
   const main=resolveItem(d.menu).name;
   if(d.fixed&&d.fixed.length){const arr=d.fixed.filter(l=>l.qty>0).map(l=>({name:l.name,qty:+l.qty,price:+l.price||priceOf(l.name)}));
+    pickNew(arr,d);
     return {d,assign,lines:arr,center:[...center.entries()],skip,shared,notes:R.notes.filter(n=>ruleHit(n.match,d.menu)).map(n=>n.note),total:arr.reduce((s,l)=>s+l.qty*l.price,0),count:arr.reduce((s,l)=>s+l.qty,0),unknown:[],fixed:true}}
   const arr=[...lines.entries()].filter(([,q])=>q>0).sort((a,b)=>(b[0]===main)-(a[0]===main)||b[1]-a[1]).map(([name,qty])=>({name,qty,price:priceOf(name)}));
+  pickNew(arr,d);
   const total=arr.reduce((s,l)=>s+l.qty*l.price,0),count=arr.reduce((s,l)=>s+l.qty,0);
   const notes=R.notes.filter(n=>ruleHit(n.match,d.menu)).map(n=>n.note);
   return {d,assign,lines:arr,center:[...center.entries()],skip,shared,notes,total,count,unknown:arr.filter(l=>resolveItem(l.name).unknown)};
 }
+// 한솥 신메뉴: 6천원대는 하루 1개까지, 메인 메뉴 1개를 신메뉴로 바꿔요 (인원 수는 그대로)
+const NEW_OK=p=>+p>=6000&&+p<7000;
+const newMenus=()=>((LC()||{}).newMenus||[]);
+const isNewCap=n=>newMenus().some(m=>nz(m.name)===nz(n)&&NEW_OK(m.price));
+const newInDay=pl=>pl?pl.lines.filter(l=>isNewCap(l.name)).reduce((a,l)=>a+l.qty,0):0;
+function pickNew(arr,d){if(!d.newPick||!arr.length)return;const m=newMenus().find(x=>x.name===d.newPick);if(!m)return;
+  if(arr.some(l=>isNewCap(l.name)&&l.qty>0))return; // 하루 1개까지
+  const main=arr.find(l=>l.name!==m.name&&l.qty>0);if(!main)return;main.qty-=1;
+  const ex=arr.find(l=>l.name===m.name);if(ex)ex.qty+=1;else arr.push({name:m.name,qty:1,price:+m.price||priceOf(m.name),isNew:true});
+  for(let i=arr.length-1;i>=0;i--)if(arr[i].qty<=0)arr.splice(i,1)}
+// 2026년 11월 한솥 신메뉴 (한솥 발표 · 공개 정보 기준, 매장마다 가격이 다를 수 있어요)
+const HSD_NEW_SUGGEST=[{name:'제육 잡채밥',price:6900,month:'2026-11'},{name:'벌교꼬막 비빔밥',price:7800,month:'2026-11'},{name:'치킨마요 제육볶음 콤보',price:7400,month:'2026-11'},{name:'치킨마요 돈까스도련님 콤보',price:7700,month:'2026-11'},{name:'더블 제육 잡채밥',price:9900,month:'2026-11'}];
+const HSD_MENU_URL='https://www.hsd.co.kr/menu/menu_list';
+let sgSel=null;
+function sgEditor(c,ds){const d=lday(ds)||{id:'d-'+ds,date:ds},pl=planDay(ds),w=new Date(ds+'T00:00').getDay();
+  const nm=newMenus(),ok=nm.filter(m=>NEW_OK(m.price));
+  return `<div class="sg-ed"><div class="row" style="justify-content:space-between;align-items:center"><b>✏️ ${md(ds)} 바로 고치기</b><span><button class="btn sm ghost" data-lday="${ds}">회원별 · 자세히</button> <button class="btn sm ghost" data-sgday="${ds}" aria-label="닫기">✕</button></span></div>
+   ${d.off||!d.menu?`<div class="row w" style="gap:8px;margin-top:8px"><select class="grow" data-sgmenu="${ds}"><option value="">${d.off?'X 주문 안 함 — 메뉴 골라 주문하기':'메뉴 골라 주문하기'}</option>${c.menus.map(m=>`<option>${esc(m.name)}</option>`).join('')}</select></div>${d.off&&d.note&&d.note!=='주문 안 함'?`<p class="muted" style="margin:6px 0 0">메모: ${esc(d.note)}</p>`:''}`:
+   `<label class="f" style="margin-top:8px">메인 메뉴</label><select data-sgmenu="${ds}" style="width:100%">${c.menus.map(m=>`<option ${m.name===d.menu?'selected':''}>${esc(m.name)}</option>`).join('')}${c.menus.some(m=>m.name===d.menu)?'':`<option selected>${esc(d.menu)}</option>`}</select>
+   ${pl?`<div class="sg-lines">${pl.lines.map((l,i)=>`<div class="sg-line"><span class="grow">${l.isNew?'🆕 ':''}${esc(l.name)}${l.price?` <small class="muted">${won(l.price)}</small>`:''}</span><button class="qb" data-sgq="${ds}|${i}|-1" aria-label="하나 빼기">−</button><b>${l.qty}</b><button class="qb" data-sgq="${ds}|${i}|1" aria-label="하나 더">＋</button></div>`).join('')}
+     <p class="muted" style="margin:4px 0 0;font-size:13px">총 ${pl.count}개 · ${won(pl.total)}${pl.fixed?' · 수량을 직접 정했어요 <button class="btn sm ghost" data-lrecalc="'+ds+'">규칙대로 되돌리기</button>':''}</p></div>`:''}
+   <div class="sg-new"><b>🆕 신메뉴 1개</b> <small class="muted">6천원대만 · 하루 1개 · 메인 1개를 바꿔요</small><div class="row w" style="gap:6px;margin-top:6px">${ok.length?ok.map(m=>`<button class="chip ${pl&&pl.lines.some(l=>nz(l.name)===nz(m.name))?'on':''}" data-sgnew="${ds}|${esc(m.name)}">${esc(m.name)} ${won(m.price)}</button>`).join(''):'<span class="muted" style="font-size:13px">6천원대 신메뉴가 없어요 — 아래 ‘🆕 한솥 신메뉴’에서 추가해요</span>'}${newInDay(pl)?`<button class="chip" data-sgnew="${ds}|">빼기</button>`:''}</div></div>
+   <div class="row w" style="gap:8px;margin-top:10px"><button class="btn sm ghost" data-sgoff="${ds}">X 이 날 주문 안 함</button></div>`}</div>`}
+function addNewMenu(n,pr,mo){const c=LC();c.newMenus=c.newMenus||[];if(c.newMenus.some(m=>nz(m.name)===nz(n))){toast('이미 있는 신메뉴예요');return}
+  c.newMenus.push({name:n,price:pr,month:mo||today().slice(0,7)});
+  const m=c.menus.find(x=>nz(x.name)===nz(n));if(m){if(!+m.price)m.price=pr}else c.menus.push({name:n,price:pr,src:'new'});
+  save();render();toast(`${n} ${won(pr)} 추가 — ${NEW_OK(pr)?'주문표 칸에서 하루 1개 넣을 수 있어요':'6천원대가 아니라 하루 1개 넣기는 안 돼요'}`)}
+function newMenuCard(c){const nm=newMenus(),have=new Set(nm.map(m=>nz(m.name))),sug=HSD_NEW_SUGGEST.filter(m=>!have.has(nz(m.name)));
+  return `<div class="card"><h2>🆕 한솥 신메뉴</h2><p class="muted" style="margin:0 0 8px">한솥은 달마다 신메뉴가 나와요. <b>6천원대</b> 신메뉴는 주문표 칸을 눌러 <b>하루 1개</b>씩 넣을 수 있어요 (메인 메뉴 1개를 바꿔서 인원 수는 그대로).</p>
+   ${nm.length?nm.map((m,i)=>`<div class="row" style="padding:6px 0;border-top:1px solid var(--line)"><span class="grow"><b>${esc(m.name)}</b> ${won(m.price)} ${NEW_OK(m.price)?'<span class="bd ok">6천원대 · 하루 1개</span>':'<span class="bd">6천원대 아님</span>'}${m.month?` <small class="muted">${+m.month.slice(5,7)}월</small>`:''}</span><button class="btn sm ghost" data-newdel="${i}" aria-label="지우기">🗑️</button></div>`).join(''):'<p class="muted">아직 넣은 신메뉴가 없어요.</p>'}
+   ${sug.length?`<p class="muted" style="margin:10px 0 4px;font-size:13px">이번 달 한솥 신메뉴 (공개된 정보 · 매장 가격 확인)</p><div class="row w" style="gap:6px">${sug.map(m=>`<button class="chip" data-newsug="${esc(m.name)}|${m.price}|${m.month}">＋ ${esc(m.name)} ${won(m.price)}</button>`).join('')}</div>`:''}
+   <div class="row w" style="gap:6px;margin-top:10px"><input id="nmName" class="grow" placeholder="신메뉴 이름" style="min-width:140px"><input id="nmPrice" type="number" placeholder="가격" style="width:96px"><button class="btn sm" data-act="newAdd">추가</button></div>
+   <button class="btn ghost" data-act="hsdOpen" style="width:100%;margin-top:8px">🔎 한솥 홈페이지에서 신메뉴 · 가격 보기</button></div>`}
 const orderLine=pl=>pl.lines.map((l,i)=>`${i?'+ ':''}${l.name} ${l.qty}개`).join(' ');
 const lunchCost=ds=>{const d=lday(ds);if(d&&d.paid!=null&&d.paid!=='')return +d.paid||0;const p=planDay(ds);return p?p.total:0};
 // 기간: 월요일부터 weeks주
@@ -1000,6 +1039,7 @@ function vLunch(){
   <div class="lt-period"><button class="lt-nav" data-lnav="-1" aria-label="이전 기간">‹</button><div class="grow"><b>${md(first)} ~ ${md(last)}</b><span>${+c.weeks||3}주 · 주문 ${n}일 · ${won(cost)}</span></div><button class="lt-nav" data-lnav="1" aria-label="다음 기간">›</button></div>
   ${canLunch()?`<div class="lt-days"><span class="lt-dl">주문 요일 <small style="font-weight:500;color:#8A938E">누르면 켜고 꺼요</small></span>${[1,2,3,4,5,6,0].map(w=>`<button class="lt-day ${od.includes(w)?'on':''} ${w===6?'sat':w===0?'sun':''}" data-auday="${w}" aria-pressed="${od.includes(w)}">${DOWK[w]}</button>`).join('')}</div>`:''}
   ${sheetGrid(c,weeks,t)}
+  ${canLunch()?newMenuCard(c):''}
   <div class="row w" style="margin-bottom:12px;gap:8px"><button class="btn grow" data-act="lunchSheet">📄 주문표 PDF</button>${canLunch()?`<button class="btn ghost grow" data-ltab="sms">✉️ 업체에 문자</button>`:''}</div>
   <details class="card lt-more"><summary>날짜별 자세히 (비용 · 상태)</summary>${weeks.map(w=>`<h3 class="lt-wk">${md(w[0])} 주</h3>${w.map(ds=>{const d=lday(ds),pl=planDay(ds),st=d&&d.status||'plan';
     return `<button class="lrow" data-lday="${ds}"><span class="ldate ${ds===t?'today':''}">${md(ds)}</span><span class="grow" style="text-align:left">${pl?`<b>${esc(orderLine(pl))}</b><span class="muted" style="display:block;font-size:13.5px">${pl.count}개 · ${won(lunchCost(ds))}</span>`:`<span class="muted">${d&&d.off?'X '+esc(d.note&&d.note!=='주문 안 함'?d.note:''):'주문 없음'}</span>`}</span>${pl?`<span class="bd ${LST[st][1]}">${LST[st][0]}</span>`:''}</button>`}).join('')}`).join('')}</details>
@@ -1221,13 +1261,14 @@ function dayRecoHtml(ds){const ctx=autoCtx();ctx.used=ctx.used.filter(u=>u.date!
 // 주문표 한눈에 보기 (업체에 보내는 표와 같은 모양 · 회원 이름 없음)
 function sheetGrid(c,weeks,t){const sd=s=>`${+s.slice(5,7)}/${+s.slice(8,10)}`,od=orderDays(c);
   const cell=ds=>{const d=lday(ds),pl=planDay(ds),st=d&&d.status||'plan',w=new Date(ds+'T00:00').getDay();
-    if(pl)return `<td class="sg-c ${st}${ds===t?' today':''}" data-lday="${ds}">${pl.lines.map(l=>`<div class="sg-m">${esc(l.name)} <b>${l.qty}</b></div>`).join('')}${st!=='plan'?`<span class="sg-st">${LST[st][0]}</span>`:''}</td>`;
+    const at=canLunch()?`data-sgday="${ds}"`:`data-lday="${ds}"`,sel=sgSel===ds?' sel':'';
+    if(pl)return `<td class="sg-c ${st}${ds===t?' today':''}${sel}" ${at}>${pl.lines.map(l=>`<div class="sg-m">${l.isNew?'🆕':''}${esc(l.name)} <b>${l.qty}</b></div>`).join('')}${st!=='plan'?`<span class="sg-st">${LST[st][0]}</span>`:''}</td>`;
     const note=d&&d.off&&d.note&&d.note!=='주문 안 함'?`<div class="sg-n">${esc(d.note)}</div>`:'';
-    return `<td class="sg-c x${ds===t?' today':''}${!od.includes(w)?' rest':''}" data-lday="${ds}"><div class="sg-x">X</div>${note}</td>`};
+    return `<td class="sg-c x${ds===t?' today':''}${!od.includes(w)?' rest':''}${sel}" ${at}><div class="sg-x">X</div>${note}</td>`};
   const tot=weeks.flat().reduce((a,ds)=>{const p=planDay(ds);return p?{n:a.n+1,q:a.q+p.count}:a},{n:0,q:0});
   return `<div class="card"><h2>📋 주문표 <span class="muted" style="font-weight:500;font-size:13px">${tot.n}일 · 도시락 ${tot.q}개</span></h2>
-   <p class="muted" style="font-size:13px;margin:0 0 8px">업체에 보내는 표 그대로예요. 칸을 누르면 그날 메뉴 · 인원을 바꿔요.</p>
-   ${weeks.map(w=>`<div class="sg-w"><table class="sg"><tr>${w.map(ds=>{const wd=new Date(ds+'T00:00').getDay();return `<th class="${wd===0?'sun':wd===6?'sat':''}${ds===t?' today':''}">${sd(ds)} (${DOWK[wd]})</th>`}).join('')}</tr><tr>${w.map(cell).join('')}</tr></table></div>`).join('')}
+   <p class="muted" style="font-size:13px;margin:0 0 8px">업체에 보내는 표 그대로예요. ${canLunch()?'<b>칸을 누르면 바로 아래에서 메뉴 · 수량 · 신메뉴를 고쳐요.</b>':'칸을 누르면 그날 메뉴 · 인원을 봐요.'}</p>
+   ${weeks.map(w=>`<div class="sg-w"><table class="sg"><tr>${w.map(ds=>{const wd=new Date(ds+'T00:00').getDay();return `<th class="${wd===0?'sun':wd===6?'sat':''}${ds===t?' today':''}">${sd(ds)} (${DOWK[wd]})</th>`}).join('')}</tr><tr>${w.map(cell).join('')}</tr></table></div>${sgSel&&w.includes(sgSel)&&canLunch()?sgEditor(c,sgSel):''}`).join('')}
    <div class="row w muted" style="gap:10px;font-size:12.5px;margin-top:6px"><span><i class="sg-dot plan"></i>계획</span><span><i class="sg-dot ordered"></i>주문함</span><span><i class="sg-dot received"></i>받음</span><span><b>X</b> 주문 안 함</span></div></div>`}
 function ruleCard(c){const ch=c.sent?sheetChanges():[],od=orderDays(c),days=lunchPeriod();const sentThis=c.sent&&c.sent.from===days[0];
   return `<div class="card" style="border-color:var(--warn)"><h2>📩 주문 규칙 · 문자</h2>
@@ -1399,7 +1440,8 @@ function remindTick(){
   remindOn=true;
   MRemind.init({app:'purchase',name:'마음 살림',color:'#2F5D50',
     presets:[{id:'receipt',title:'🧾 영수증 · 지출 정리',body:'이번 주 영수증과 지출 내역을 정리해요',rep:'weekly',days:[5],time:'16:30'},
-      {id:'month',title:'📊 월말 마감',body:'이번 달 구매 · 지출 보고서를 확인해요',rep:'monthly',dom:25,time:'10:00'}],
+      {id:'month',title:'📊 월말 마감',body:'이번 달 구매 · 지출 보고서를 확인해요',rep:'monthly',dom:25,time:'10:00'},
+      {id:'hsdnew',title:'🆕 한솥 신메뉴 확인',body:'이번 달 신메뉴 · 가격을 보고 6천원대면 도시락 → 🆕 한솥 신메뉴에 넣어요',rep:'monthly',dom:1,time:'10:00'}],
     sources:[{key:'work',label:'업무 알림',hint:isMgr()?'구매 · 당직 지원금 · 도시락 · 결재 차례 (시각 · 종류는 설정 아래 세부 설정에서)':'수요조사 마감 전날',leads:[0],lead:0,on:true,get:()=>buildReminders()}]});
 }
 const DUTY_SHEET={id:'duty',name:'토요일 활동 기록지',icon:'🗓️',kind:'text',fields:[{label:'개별활동',aliases:['개별 활동']},{label:'문화활동',aliases:['문화 활동']},{label:'CBT 교육',aliases:['CBT교육','CBT','교육']},{label:'회진 · 특이사항',aliases:['회진','특이사항','특이 사항']}]};
@@ -1492,7 +1534,7 @@ document.addEventListener('click',async e=>{
   if(e.target.closest('a[data-closeafter]')){setTimeout(closeModal,300);return}
   {const a=e.target.closest('a[data-ext]');if(a){if(window.AdminAndroid&&AdminAndroid.openUrl){e.preventDefault();AdminAndroid.openUrl(a.getAttribute('href'))}return}}
   const bg=e.target.closest('[data-bg]');if(bg&&e.target===bg){closeModal();return}
-  const t=e.target.closest('button');if(!t)return;const d=t.dataset;const y=scrollY;
+  const t=e.target.closest('button,td[data-sgday],td[data-lday]');if(!t)return;const d=t.dataset;const y=scrollY;
   const re=()=>{save();render();scrollTo(0,y)};
   const ord=id=>S.orders.find(x=>x.id===id);
   if(d.am){authMode=d.am;authMsg='';render();return}
@@ -1526,7 +1568,27 @@ document.addEventListener('click',async e=>{
     const pick=o=>Object.fromEntries(keys.map(k=>[k,o?o[k]:undefined]).filter(([,v])=>v!==undefined));const a=pick(A),b=pick(B);
     const put=(ds,data,base)=>{const id='d-'+ds,i=S.lunch.findIndex(x=>x.id===id),cur=i<0?{id,date:ds}:S.lunch[i];const nd={id,date:ds,status:cur.status||'plan'};Object.assign(nd,data);if(!data.menu&&!data.off){nd.off=true;nd.note='요일 변경'}if(i<0)S.lunch.push(nd);else S.lunch[i]=nd};
     put(to,a);put(from,B&&(B.menu||B.off)?b:{off:true,note:`요일 변경 → ${md(to)}`});save();closeModal();toast(`${md(from)} → ${md(to)} 로 옮겼어요 — 변동사항 문자로 알려 주세요`);return}
-  if(d.lrecalc){const x=lday(d.lrecalc);if(x){delete x.fixed;save();lunchDayForm(d.lrecalc);toast('회원별 규칙으로 다시 계산했어요')}return}
+  if(d.lrecalc){const x=lday(d.lrecalc);if(x){delete x.fixed;save();if($('#modal').innerHTML)lunchDayForm(d.lrecalc);else render();toast('회원별 규칙으로 다시 계산했어요')}return}
+  // 주문표 달력에서 바로 고치기
+  if(d.sgday!==undefined){sgSel=sgSel===d.sgday?null:d.sgday;render();const e=document.querySelector('.sg-ed');if(e)e.scrollIntoView({block:'nearest',behavior:'smooth'});return}
+  if(d.sgq){const [ds,i,dv]=d.sgq.split('|'),pl=planDay(ds),x=lday(ds);if(!pl||!x)return;
+    const L=pl.lines.map(l=>({name:l.name,qty:l.qty,price:l.price}));
+    if(+dv>0&&isNewCap(L[+i].name)&&newInDay(pl)>=1){toast('6천원대 신메뉴는 하루 1개까지예요');return}
+    L[+i].qty=Math.max(0,L[+i].qty+(+dv));
+    if(L[+i].isNew||(x.newPick&&L[+i].name===x.newPick)){if(L[+i].qty===0)delete x.newPick}
+    x.fixed=L.filter(l=>l.qty>0);if(x.newPick)delete x.newPick;x.by=myName();x.at=new Date().toISOString();save();render();return}
+  if(d.sgnew!==undefined){const k=d.sgnew.indexOf('|'),ds=d.sgnew.slice(0,k),nm=d.sgnew.slice(k+1),x=lday(ds);if(!x)return;
+    const pl=planDay(ds),cur=pl?pl.lines.find(l=>isNewCap(l.name)):null;
+    if(x.fixed&&x.fixed.length){const F=x.fixed.map(l=>({...l})),mainN=resolveItem(x.menu).name,give=n=>{const mn=F.find(l=>l.name===mainN)||F.find(l=>!isNewCap(l.name));if(mn)mn.qty+=n;else F.push({name:mainN,qty:n,price:priceOf(mainN)})};
+      if(cur){const c2=F.find(l=>l.name===cur.name);if(c2){give(c2.qty);c2.qty=0}}
+      if(nm&&(!cur||cur.name!==nm)){const m=newMenus().find(y=>y.name===nm);if(!m||!NEW_OK(m.price)){toast('6천원대 신메뉴만 하루 1개 넣을 수 있어요');return}const mn=F.find(l=>l.name===mainN&&l.qty>0)||F.find(l=>!isNewCap(l.name)&&l.qty>0);if(!mn){toast('바꿀 메인 메뉴가 없어요');return}mn.qty-=1;F.push({name:m.name,qty:1,price:+m.price});toast(`${md(ds)} ${nm} 1개를 넣었어요 (메인 1개 대신)`)}else toast('신메뉴를 뺐어요');
+      x.fixed=F.filter(l=>l.qty>0);delete x.newPick}
+    else if(!nm||(cur&&cur.name===nm)){delete x.newPick;toast('신메뉴를 뺐어요')}else{const m=newMenus().find(y=>y.name===nm);if(!m||!NEW_OK(m.price)){toast('6천원대 신메뉴만 하루 1개 넣을 수 있어요');return}x.newPick=nm;toast(`${md(ds)} ${nm} 1개를 넣었어요 (메인 1개 대신)`)}
+    x.by=myName();x.at=new Date().toISOString();save();render();return}
+  if(d.sgoff){const ds=d.sgoff,x=lday(ds)||{id:'d-'+ds,date:ds};const nd={...x,off:true,note:'주문 안 함',by:myName(),at:new Date().toISOString()};delete nd.newPick;
+    const i=S.lunch.findIndex(y=>y.id===nd.id);if(i<0)S.lunch.push(nd);else S.lunch[i]=nd;save();render();toast(`${md(ds)} X — 주문 안 함`);return}
+  if(d.newdel!==undefined){const c=LC();const m=(c.newMenus||[])[+d.newdel];if(!m)return;c.newMenus.splice(+d.newdel,1);S.lunch.filter(x=>x.newPick===m.name).forEach(x=>delete x.newPick);save();render();toast(`${m.name}을 신메뉴에서 뺐어요`);return}
+  if(d.newsug){const [n,pr,mo]=d.newsug.split('|');addNewMenu(n,+pr,mo);return}
   if(d.lsave){const ds=d.lsave,old=lday(ds)||{id:'d-'+ds,date:ds};const offNote=$('#ldOffNote').value.trim();
     const over={};document.querySelectorAll('.ldOver').forEach(x=>{if(x.value!=='')over[x.dataset.who]=x.value==='-'?'':x.value});
     const nd={...old,date:ds,menu:$('#ldMenu').value.trim(),off:!!offNote,note:offNote||$('#ldNote').value.trim(),guests:Math.max(0,+$('#ldGuests').value||0),status:$('#ldStatus').value,paid:$('#ldPaid').value===''?null:+$('#ldPaid').value,
@@ -1695,6 +1757,8 @@ document.addEventListener('click',async e=>{
       askDel(`기록 ${all}개를 지울까요?`,[n.orders?`완료 · 반려 주문 ${n.orders}개`:'',n.surveys?`마감 수요조사 ${n.surveys}개`:'',n.lunch?`도시락 날짜 ${n.lunch}개`:'',n.duty?`당직 기록 ${n.duty}개`:''].filter(Boolean).join(' · '),()=>{
         const ids=x=>new Set(x.map(y=>y.id));const o=ids(T.orders),sv=ids(T.surveys),l=ids([...T.lunch,...T.duty]);
         S.orders=S.orders.filter(x=>!o.has(x.id));S.surveys=S.surveys.filter(x=>!sv.has(x.id));S.lunch=S.lunch.filter(x=>!l.has(x.id));save();toast(`기록 ${all}개를 지웠어요`)});break}
+    case 'newAdd':{const n=$('#nmName').value.trim(),pr=+$('#nmPrice').value||0;if(!n){toast('신메뉴 이름을 적어 주세요');break}if(!pr){toast('가격을 적어 주세요 (6천원대인지 확인해요)');break}addNewMenu(n,pr,today().slice(0,7));break}
+    case 'hsdOpen':openShop(HSD_MENU_URL);break;
     case 'remindOpen':if(window.MRemind)MRemind.open();else toast('알림 도구를 불러오지 못했어요');break;
     case 'dutyShare':{const ds=dutySel||dutyDate(),d=new Date(ds+'T00:00'),C=DC(),L=DL(ds),c=dutyCash(ds);
       sendMenu({title:'당직 일정 보내기',subject:`${d.getMonth()+1}/${d.getDate()} ${DOWN[d.getDay()]}요일 당직`,text:`[${orgName()}] ${d.getMonth()+1}/${d.getDate()}(${DOWN[d.getDay()]}) 당직${L.who?` · ${L.who}`:''}\n${C.schedule.map(x=>`${x.t} ${x.w}`).join('\n')}\n\n💵 지원금 ${c.n}명 × ${wonC(c.per)} = ${wonC(c.total)}${c.bills?` (${c.bills})`:''}`});break}
@@ -1706,6 +1770,8 @@ document.addEventListener('click',async e=>{
 let _leaveArm=0;function confirmLeave(){if(Date.now()-_leaveArm<4000)return true;_leaveArm=Date.now();toast('한 번 더 누르면 이 휴대폰에서 기관 연결을 끊어요');return false}
 document.addEventListener('change',e=>{
   const el=e.target;
+  if(el.dataset&&el.dataset.sgmenu){const ds=el.dataset.sgmenu,v=el.value;if(!v)return;const x=lday(ds)||{id:'d-'+ds,date:ds};const nd={...x,date:ds,menu:v,off:false,note:x.off?'':(x.note||''),by:myName(),at:new Date().toISOString()};delete nd.fixed;delete nd.newPick;
+    const i=S.lunch.findIndex(y=>y.id===nd.id);if(i<0)S.lunch.push(nd);else S.lunch[i]=nd;save();render();toast(`${md(ds)} ${v}`);return}
   if(el.id==='sheetIn'&&el.files[0]){const f=el.files[0];el.value='';modal('<h3>📥 주문표 읽는 중…</h3><p class="muted" id="shProg">파일을 여는 중…</p>');
     importSheetFile(f).then(r=>{sheetImport=r;sheetPreview()}).catch(err=>{console.error(err);modal(`<h3>읽지 못했어요</h3><p>${esc(err&&err.message||err)}</p><p class="muted" style="margin-top:6px">인터넷 연결이 필요해요 (읽는 도구를 처음 한 번 받아요).</p><div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn" data-act="closeModal">닫기</button></div>`)});return}
   if(el.id==='repMonth'){repMonth=el.value;render();return}
