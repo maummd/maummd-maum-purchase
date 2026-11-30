@@ -50,7 +50,7 @@ service cloud.firestore {
                   && request.resource.data.code == orgDoc(org).joinCode));
         allow update: if isAdmin(org)
           || (signedIn() && request.auth.uid == m && isMember(org)
-              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']));
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone']));
         allow delete: if isAdmin(org);
       }
 

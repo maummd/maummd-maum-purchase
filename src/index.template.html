@@ -128,6 +128,10 @@ input:disabled{background:#F2F3F0;color:var(--sub)}
 .sg-eh{display:flex;align-items:center;gap:6px}.sg-eh b{font-size:17px}
 .sg-tog{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}.sg-tog button{border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:10px 4px;font:inherit;font-weight:700;cursor:pointer}.sg-tog button.on{background:#2F5D50;color:#fff;border-color:#2F5D50}.sg-tog button:last-child.on{background:#8A938E;border-color:#8A938E}
 .sg-add{display:flex;gap:6px;margin-top:8px}.sg-add select{flex:1}.chg{color:#C26A12;font-weight:800}
+.lm-row{display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.lm-row.off{opacity:.55}.lm-n{min-width:74px;display:flex;flex-direction:column;gap:2px}.lm-c a{text-decoration:none;margin-right:6px;font-size:15px}
+.lmemo{display:inline-flex;flex-wrap:wrap;gap:2px 8px;background:#FFF8D6;border:1px solid #F1DC8B;border-radius:10px;padding:4px 8px;font-size:12.5px;line-height:1.45;margin-left:6px;vertical-align:middle}.lmemo.hit{background:#FFE9E4;border-color:#F2B8AC}.lmemo b{color:#A33A30}
+.lm-ed{border:2px solid #E8C45A;background:#FFFCF0;border-radius:14px;padding:10px;margin:8px 0}
+.sg-memo{margin-top:10px;background:#FFFBEA;border:1px solid #F1DC8B;border-radius:12px;padding:8px 10px;font-size:14px}.sg-memo summary{cursor:pointer;font-weight:700}
 .sg-sw{margin-top:10px;background:#FFF1F3;border-radius:12px;padding:8px 10px;font-size:14px}.sg-sw summary{cursor:pointer;font-weight:700}.sg-sw div{padding:3px 0}.sg-sw .warn{color:#A33A30}
 .sg-sum{margin-top:10px;font-size:15px}.sg-save{display:grid;grid-template-columns:1fr 2fr;gap:8px;margin-top:12px;position:sticky;bottom:76px;background:#fff;padding-top:6px}.sg-save .btn{padding:13px;font-size:16px}.sg-save .btn[disabled]{opacity:.45}
 .sg-lines{margin-top:10px}.sg-line{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)}.sg-line b{min-width:26px;text-align:center;font-size:17px}
@@ -659,6 +663,7 @@ function vSettings(){
   const dis=adm?'':'disabled';
   return hdr('설정',esc(orgName()))+`
   <div class="card"><h2>내 정보</h2><label class="f">이름</label><input data-myname value="${esc(me.name||'')}">
+   <label class="f">휴대폰 <small class="muted">관리자 · 결재 담당만 볼 수 있어요</small></label><input data-myphone type="tel" inputmode="tel" value="${esc(me.phone||'')}" placeholder="010-0000-0000">
    <div class="row w" style="margin-top:8px">${roleBadges(me.roles)}</div><p class="muted" style="font-size:13px;margin-top:6px">${esc(AUTH.email||'')} ${ST.mode==='local'?'· 기기 전용 시험 모드':''}</p>
    ${ST.mode==='local'?`<label class="f">시험용 — 내 역할 바꾸기</label><div class="row w">${['staff','mid','final','buyer','admin'].map(r=>`<button class="chip ${myRoles().includes(r)?'on':''}" data-testrole="${r}">${ROLES[r]}</button>`).join('')}</div>`:''}</div>
   ${adm?membersCard():''}
@@ -685,7 +690,7 @@ function membersCard(){const ms=S.members.slice().sort((a,b)=>(a.name||'').local
   return `<div class="card"><h2>구성원 · 결재 라인 <span class="bd">${ms.length}명</span></h2>
    <div class="biz" style="margin:4px 0 10px"><div><div class="muted" style="font-size:13px">직원 참여 코드</div><b>${esc(O().joinCode||'-')}</b></div><div class="row"><button class="btn sm" data-act="shareCode">알리기</button><button class="btn sm ghost" data-act="newCode">새 코드</button></div></div>
    <p class="muted" style="font-size:13px;margin-bottom:6px">새로 들어온 사람은 ‘직원’이에요. 역할을 눌러 결재 라인을 정해 주세요.</p>
-   ${ms.map(m=>`<div class="ord"><div class="row" style="justify-content:space-between"><b>${esc(m.name)}${m.id===AUTH.uid?' (나)':''}</b><span class="muted" style="font-size:12.5px">${esc(m.email||'')}</span></div>
+   ${ms.map(m=>`<div class="ord"><div class="row" style="justify-content:space-between"><b>${esc(m.name)}${m.id===AUTH.uid?' (나)':''}</b><span class="muted" style="font-size:12.5px">${m.phone?`<a href="tel:${telNum(m.phone)}">📞 ${esc(m.phone)}</a> <a href="sms:${telNum(m.phone)}">💬</a> · `:''}${m.email?`<a href="mailto:${esc(m.email)}">${esc(m.email)}</a>`:''}</span></div>
     <div class="row w" style="margin-top:4px">${['staff','mid','final','buyer','admin'].map(r=>`<button class="chip ${(m.roles||[]).includes(r)?'on':''}" data-mrole="${m.id}" data-r="${r}" style="padding:4px 9px;font-size:13px">${ROLES[r]}</button>`).join('')}</div>
     ${m.id!==AUTH.uid?`<div style="margin-top:4px"><button class="btn sm ghost" data-mout="${m.id}">${m.active===false?'다시 들이기':'내보내기'}</button>${m.active===false?' <span class="bd e">내보냄</span>':''}</div>`:''}</div>`).join('')}</div>`}
 function payKeyCard(){return `<div class="card"><h2>🔒 결제 방지 키</h2><p class="muted" style="font-size:12.5px">구매 담당이 결제할 때 이 키를 넣어야 결제 화면이 열려요. 원장님(최종관리자)이 정하고 구매 담당에게만 알려 주세요. 5번 틀리면 10분간 잠겨요.</p>
@@ -1032,6 +1037,8 @@ function sgEditor(c,ds){if(!sgDraft||sgDraft.ds!==ds)sgStart(ds);
    ${pl?`<label class="f">② 메뉴별 수량 <small class="muted">− ＋ 로 바꿔요</small></label><div class="sg-lines">${pl.lines.map(l=>{const df=l.qty-sq(l.name);return `<div class="sg-line"><span class="grow">${l.isNew||isNewCap(l.name)?'🆕 ':''}${esc(l.name)}${l.price?` <small class="muted">${won(l.price)}</small>`:''}${df&&dirty&&saved?` <small class="chg">${df>0?'+':''}${df}</small>`:''}</span><button class="qb" data-sgq="${esc(l.name)}|-1" aria-label="${esc(l.name)} 하나 빼기">−</button><b>${l.qty}</b><button class="qb" data-sgq="${esc(l.name)}|1" aria-label="${esc(l.name)} 하나 더">＋</button></div>`}).join('')}</div>
    <div class="sg-add"><select id="sgAddSel"><option value="">＋ 다른 메뉴 더 넣기…</option>${opt('')}</select><button class="btn sm" data-sgaddbtn="1">넣기</button></div>
    <div class="sg-new"><b>🆕 신메뉴</b> <small class="muted">6천원대 · 하루 1개 · 메인 1개를 바꿔요</small><div class="row w" style="gap:6px;margin-top:6px">${ok.length?ok.map(m=>`<button class="chip ${newNow&&nz(newNow.name)===nz(m.name)?'on':''}" data-sgnew="${esc(m.name)}">${esc(m.name)} ${won(m.price)}</button>`).join(''):'<span class="muted" style="font-size:13px">6천원대 신메뉴가 없어요 — 아래 ‘🆕 한솥 신메뉴’에서 추가해요</span>'}${newNow?`<button class="chip" data-sgnew="">빼기</button>`:''}</div></div>
+   ${(()=>{const P=parsePrefs(c.prefsText),ms=c.members.filter(p=>p.active!==false&&memoHtml(c,p.name,P));if(!ms.length)return '';const menu=dr.off?'':dr.menu,hit=ms.filter(p=>memoOf(c,p.name,P).dislike.some(k=>menu&&kwHit(menu,k)));
+     return `<details class="sg-memo" ${hit.length?'open':''}><summary>📝 회원 호불호 메모 ${ms.length}명${hit.length?` · <b>오늘 메뉴 싫어함 ${hit.length}명</b>`:''}</summary>${ms.map(p=>`<div class="row" style="gap:6px;align-items:flex-start;padding:3px 0"><b style="min-width:52px">${esc(p.name)}</b>${memoHtml(c,p.name,P,menu)}</div>`).join('')}</details>`})()}
    ${swaps.length?`<details class="sg-sw"><summary>❤️ 호불호 · 규칙으로 바뀐 회원 ${swaps.length}명</summary>${swaps.map(a=>`<div class="${a.warn?'warn':''}">${esc(a.who)} → <b>${esc(a.skip?'안 먹음':a.name)}</b> <small class="muted">${esc(a.why||'')}</small></div>`).join('')}<button class="btn sm ghost" data-ltab="set" style="margin-top:6px">❤️ 호불호 고치러 가기</button></details>`:''}
    <div class="sg-sum">합계 <b>${pl.count}개</b> · ${won(pl.total)}${pl.notes&&pl.notes.length?`<br><small>⚠️ ${esc(pl.notes.join(' / '))}</small>`:''}</div>`:'<p class="muted" style="margin:8px 2px">메인 메뉴를 고르면 회원 규칙 · 호불호대로 수량을 계산해요.</p>'}`}
    <div class="sg-save"><button class="btn ghost" data-sgcancel="1" ${dirty?'':'disabled'}>되돌리기</button><button class="btn" data-sgsave="1" ${dirty?'':'disabled'}>💾 저장하기</button></div></div>`}
@@ -1104,8 +1111,7 @@ function lunchSettings(c){
    <label class="f">업체 목록 (한 줄에 하나: <b>업체 이름 | 가게 전화 | 문자 받을 휴대폰 | 휴대폰 주인 | 메모</b>)</label><p class="muted" style="font-size:13px">예: 한솥도시락(자양고점) | 02-455-1150 | 010-0000-0000 | 사모님</p><textarea id="lcStores" style="min-height:90px">${esc(lStores(c).map(x=>[x.name,x.phone||'',x.mobile||'',x.mobileName||'',x.note||''].join(' | ').replace(/( \| )+$/,'')).join('\n'))}</textarea><button class="btn sm" style="margin-top:6px" data-act="lcStoresSave">업체 목록 저장</button>
    <label class="f">주문표 기간 (주)</label><select data-lc="weeks">${[1,2,3,4].map(w=>`<option ${+c.weeks===w?'selected':''}>${w}</option>`).join('')}</select></div>
   ${prefsCard(c)}
-  <div class="card"><h2>👥 회원 명단 <span class="muted">${c.members.filter(p=>p.active!==false).length}명</span></h2><p class="muted">한 줄에 한 명. 앞에 <b>-</b>를 붙이면 ‘쉬는 중’(주문에서 빠짐).</p>
-   <textarea id="lcMembers" style="min-height:180px">${esc(c.members.map(p=>(p.active===false?'-':'')+p.name).join('\n'))}</textarea><button class="btn sm" style="margin-top:8px" data-act="lcMembersSave">명단 저장</button></div>
+  ${lmCard(c)}
   <div class="card"><h2>🍽 메뉴 · 가격</h2><p class="muted">한 줄에 하나: <b>메뉴 | 가격</b></p>
    <textarea id="lcMenus" style="min-height:200px">${esc(c.menus.map(m=>`${m.name} | ${+m.price||''}`).join('\n'))}</textarea>
    <label class="f">대체 메뉴 이름 → 실제 주문 메뉴 (한 줄에 하나: <b>대체 = 메뉴</b>)</label><textarea id="lcAlias" style="min-height:90px">${esc((c.alias||[]).map(a=>a[0]+' = '+a[1]).join('\n'))}</textarea>
@@ -1166,7 +1172,7 @@ function lunchDayForm(ds){
    ${edit?`<button class="btn sm ghost" style="margin-top:8px" data-lreco="${ds}">✨ 추천 메뉴 보기</button><div id="ldReco"></div>`:''}
    <h3>회원별 (출석 · 대체 메뉴)</h3><p class="muted">체크를 끄면 결석. 오른쪽에서 그날만 메뉴를 바꿀 수 있어요.</p>
    ${edit?`<div class="att-bar"><button class="att-b a1" data-latt="${ds}"><span>📷</span>출석부 찍기 · 올리기</button><button class="att-b a2" data-attlink="${ds}"><span>🔗</span>출석 체크 링크 보내기</button><button class="att-b a3" data-attall="1"><span>✅</span>모두 출석</button><button class="att-b a4" data-attall="0"><span>⬜</span>모두 결석</button></div><div id="attRes"></div>`:''}
-   ${c.members.filter(p=>p.active!==false).map(p=>{const a=pl&&pl.assign.find(x=>x.who===p.name);return `<div class="row" style="padding:6px 0;border-top:1px solid var(--line)"><label class="row grow" style="gap:8px"><input type="checkbox" class="ldIn" value="${esc(p.name)}" ${absent.has(p.name)?'':'checked'} style="width:20px;height:20px" ${dis}><span><b>${esc(p.name)}</b>${a&&a.why?`<span class="muted" style="display:block;font-size:13px">${esc(a.name)} · ${esc(a.why)}</span>`:a?`<span class="muted" style="display:block;font-size:13px">${esc(a.name)}</span>`:''}</span></label><select class="ldOver" data-who="${esc(p.name)}" style="width:44%;font-size:14px;padding:6px" ${dis}>${itemOpts(over[p.name]===undefined?'':(over[p.name]||'-'))}</select></div>`}).join('')}
+   ${c.members.filter(p=>p.active!==false).map(p=>{const a=pl&&pl.assign.find(x=>x.who===p.name);return `<div class="row" style="padding:6px 0;border-top:1px solid var(--line)"><label class="row grow" style="gap:8px"><input type="checkbox" class="ldIn" value="${esc(p.name)}" ${absent.has(p.name)?'':'checked'} style="width:20px;height:20px" ${dis}><span><b>${esc(p.name)}</b>${memoHtml(c,p.name,null,d.menu)}${a&&a.why?`<span class="muted" style="display:block;font-size:13px">${esc(a.name)} · ${esc(a.why)}</span>`:a?`<span class="muted" style="display:block;font-size:13px">${esc(a.name)}</span>`:''}</span></label><select class="ldOver" data-who="${esc(p.name)}" style="width:44%;font-size:14px;padding:6px" ${dis}>${itemOpts(over[p.name]===undefined?'':(over[p.name]||'-'))}</select></div>`}).join('')}
    <label class="f">메모</label><input id="ldNote" value="${esc(d.off?'':(d.note||''))}" ${dis}>
    ${edit&&d.menu&&!d.off?`<label class="f">요일 바꾸기 (이 주문을 다른 날로 옮기기)</label><div class="row"><select id="ldMoveTo" class="grow">${(()=>{const o=[];for(let i=-7;i<=14;i++){const x=ymd(addDays(new Date(ds+'T00:00'),i)),w=new Date(x+'T00:00').getDay();if(i&&w>0&&w<6)o.push(`<option value="${x}">${md(x)}${lday(x)&&lday(x).menu&&!lday(x).off?' — '+esc(lday(x).menu)+' (서로 바꾸기)':''}</option>`)}return o.join('')})()}</select><button class="btn sm ghost" data-lmove="${ds}">옮기기</button></div>`:''}
    <div class="row w" style="margin-top:14px;justify-content:flex-end"><button class="btn ghost" data-lmsg="${ds}">주문 문자</button><button class="btn ghost" data-lserve="${ds}">배식표</button><span class="grow"></span><button class="btn ghost" data-act="closeModal">닫기</button>${edit?`<button class="btn" data-lsave="${ds}">저장</button>`:''}</div>`);
@@ -1328,6 +1334,31 @@ function autoCard(c){const m=today().slice(0,7);const ms=[m,ymd(new Date(+m.slic
   return `<div class="card" style="border-color:var(--brand2)"><h2>✨ 메뉴 자동 추천</h2><p class="muted">회원 호불호 · 못 먹는 메뉴(대체 인원) · 최근에 먹은 메뉴 · 같은 종류 반복 · 가격을 따져서 골라요.</p>
    <div class="row w" style="margin-top:10px"><button class="btn" data-act="auPeriod">이 기간 빈 날 채우기</button>${ms.map(x=>`<button class="btn ghost" data-aumonth="${x}">${+x.slice(5,7)}월 한 달</button>`).join('')}</div>
    <p class="muted" style="margin-top:8px;font-size:13px">추천 후보: 최근 1년 안에 시킨 메뉴 + 직접 추가한 메뉴 (${candMenus(c).length}개). 하루만 추천받으려면 날짜를 눌러 ‘✨ 추천 메뉴 보기’를 누르세요.</p></div>`}
+/* ----- 회원 명단 · 호불호 메모 · 연락처 (회원 정보는 서버의 기관 자료에만 저장) ----- */
+let lmEdit=null;
+function memoOf(c,name,P){P=P||parsePrefs(c.prefsText);const q=P[name]||{like:[],dislike:[]},m=c.members.find(x=>x.name===name)||{};return {like:q.like,dislike:q.dislike,note:m.note||'',phone:m.phone||''}}
+function memoHtml(c,name,P,menu){const q=memoOf(c,name,P);if(!q.like.length&&!q.dislike.length&&!q.note)return '';
+  const hit=menu?q.dislike.filter(k=>kwHit(menu,k)):[];
+  return `<span class="lmemo${hit.length?' hit':''}">${q.like.length?`<span>👍 ${esc(q.like.join(', '))}</span>`:''}${q.dislike.length?`<span>👎 ${q.dislike.map(k=>hit.includes(k)?`<b>${esc(k)}</b>`:esc(k)).join(', ')}</span>`:''}${q.note?`<span>📝 ${esc(q.note)}</span>`:''}</span>`}
+const telNum=n=>String(n||'').replace(/[^\d+]/g,'');
+function lmForm(c,name){const m=name==='__new'?{name:'',active:true}:(c.members.find(x=>x.name===name)||{name,active:true}),q=memoOf(c,m.name);
+  return `<div class="lm-ed"><div class="two"><div><label class="f">이름</label><input id="lmName" value="${esc(m.name)}" placeholder="회원 이름"></div><div><label class="f">휴대폰</label><input id="lmPhone" type="tel" inputmode="tel" value="${esc(m.phone||'')}" placeholder="010-0000-0000"></div></div>
+   <label class="f">👍 좋아해요 (쉼표로)</label><input id="lmLike" value="${esc(q.like.join(', '))}" placeholder="예: 스팸, 돈가스">
+   <label class="f">👎 싫어해요 · 못 먹어요 (쉼표로)</label><input id="lmDis" value="${esc(q.dislike.join(', '))}" placeholder="예: 카레, 매운 것">
+   <label class="f">📝 메모</label><input id="lmNote" value="${esc(m.note||'')}" placeholder="예: 밥 적게, 국물 따로">
+   <label class="row" style="gap:6px;margin-top:8px;font-size:14px"><input type="checkbox" id="lmOff" ${m.active===false?'checked':''} style="width:18px;height:18px"> 쉬는 중 (주문에서 빠져요)</label>
+   <div class="row w" style="gap:6px;margin-top:10px">${name!=='__new'?`<button class="btn sm ghost" style="color:#A33A30" data-lmdel="${esc(m.name)}">🗑️ 회원 지우기</button>`:''}<span class="grow"></span><button class="btn sm ghost" data-lmcancel="1">취소</button><button class="btn sm" data-lmsave="${esc(name)}">💾 저장하기</button></div></div>`}
+function lmCard(c){const P=parsePrefs(c.prefsText),act=c.members.filter(p=>p.active!==false).length;
+  return `<div class="card"><h2>👥 회원 명단 · 호불호 메모 <span class="muted">${act}명</span></h2>
+   <p class="muted" style="margin:0 0 8px">이름 옆 노란 메모에 좋아하는 것 · 싫어하는 것이 보여요. ✏️를 눌러 바로 고치면 주문에 바로 반영돼요. 연락처는 기관 관리자만 보는 서버 자료에 저장되고, 식단표 · 주문서에는 나오지 않아요.</p>
+   ${c.members.map(p=>lmEdit===p.name?lmForm(c,p.name):`<div class="lm-row${p.active===false?' off':''}"><div class="lm-n"><b>${esc(p.name)}</b>${p.active===false?' <span class="bd">쉬는 중</span>':''}${p.phone?`<span class="lm-c"><a href="tel:${telNum(p.phone)}">📞</a><a href="sms:${telNum(p.phone)}">💬</a></span>`:''}</div>
+     <div class="grow">${memoHtml(c,p.name,P)||'<span class="muted" style="font-size:13px">메모 없음</span>'}</div><button class="btn sm ghost" data-lmedit="${esc(p.name)}" aria-label="고치기">✏️</button></div>`).join('')}
+   ${lmEdit==='__new'?lmForm(c,'__new'):'<button class="btn ghost" style="width:100%;margin-top:8px" data-lmedit="__new">＋ 회원 추가</button>'}
+   <details style="margin-top:10px"><summary class="muted" style="cursor:pointer">명단 한꺼번에 고치기 (한 줄에 한 명)</summary><p class="muted" style="font-size:13px">앞에 <b>-</b>를 붙이면 ‘쉬는 중’. 메모 · 연락처는 이름이 같으면 그대로 남아요.</p>
+   <textarea id="lcMembers" style="min-height:160px">${esc(c.members.map(p=>(p.active===false?'-':'')+p.name).join('\n'))}</textarea><button class="btn sm" style="margin-top:8px" data-act="lcMembersSave">💾 명단 저장</button></details></div>`}
+function setPrefsFor(c,name,like,dis,oldName){const drop=new Set([name,oldName].filter(Boolean));
+  const lines=String(c.prefsText||'').split('\n').filter(l=>{const m=l.match(/^\s*(.+?)\s*(좋아요|좋아함|좋음|선호|\+|싫어요|싫어함|싫음|불호|-)\s*[:：]/);return !(m&&drop.has(m[1].trim()))&&l.trim()});
+  if(like.length)lines.push(`${name} 좋아요: ${like.join(', ')}`);if(dis.length)lines.push(`${name} 싫어요: ${dis.join(', ')}`);c.prefsText=lines.join('\n')}
 function prefsCard(c){const P=parsePrefs(c.prefsText),od=orderDays(c);
   return `<div class="card"><h2>❤️ 회원 호불호 · 추천 설정</h2>
    <p class="muted">‘도시락 현황’의 x(못 먹음)는 자동으로 반영돼요. 그 밖에 좋아하는 것 · 싫어하는 것을 적어 주세요. 한 줄에 한 사람:<br><b>이름 좋아요: 스팸, 돈가스</b> · <b>이름 싫어요: 카레</b></p>
@@ -1730,6 +1761,14 @@ document.addEventListener('click',async e=>{
     window._resubmit=false;save();closeModal();return}
   if(d.copyaddr){const a=SET().addr[d.copyaddr];if(!a){toast('주소가 아직 없어요');return}copy(a,'주소를 복사했어요');return}
   if(d.w2!==undefined){const N=L.noti,i=+d.w2;let a=(N.w2Days||[]).map(Number);a=a.includes(i)?a.filter(x=>x!==i):[...a,i].slice(-2);N.w2Days=a.sort();saveL();render();scrollTo(0,y);return}
+  if(d.lmedit){lmEdit=d.lmedit;render();return}
+  if(d.lmcancel){lmEdit=null;render();return}
+  if(d.lmdel){const c=LC(),n=d.lmdel;askDel(`${n} 회원을 지울까요?`,'명단 · 호불호 메모 · 연락처가 지워져요. 지난 주문 기록은 남아요.',()=>{c.members=c.members.filter(m=>m.name!==n);setPrefsFor(c,n,[],[],n);lmEdit=null;refreshFuture();save();render();toast('회원을 지웠어요')});return}
+  if(d.lmsave){const c=LC(),old=d.lmsave==='__new'?null:d.lmsave,name=$('#lmName').value.trim().replace(/\s+/g,'');if(!name){toast('이름을 적어 주세요');return}
+    if(name!==old&&c.members.some(m=>m.name===name)){toast('같은 이름의 회원이 있어요');return}
+    const sp=v=>v.split(/[,，]/).map(x=>x.trim()).filter(Boolean),rec={name,active:!$('#lmOff').checked,phone:$('#lmPhone').value.trim(),note:$('#lmNote').value.trim()};
+    if(old){const i=c.members.findIndex(m=>m.name===old);c.members[i]={...c.members[i],...rec}}else c.members.push(rec);
+    setPrefsFor(c,name,sp($('#lmLike').value),sp($('#lmDis').value),old);const nf=refreshFuture();lmEdit=null;save();render();toast(`💾 ${name} 저장 · 주문에 바로 반영${nf?` (앞으로 ${nf}일 다시 계산)`:''}`);return}
   if(d.mrole){const m=S.members.find(x=>x.id===d.mrole);let r=m.roles||[];r=r.includes(d.r)?r.filter(x=>x!==d.r):[...r,d.r];if(m.id===AUTH.uid&&d.r==='admin'&&!r.includes('admin')&&O().owner!==AUTH.uid){toast('내 관리자 역할은 직접 뺄 수 없어요');return}
     if(!r.length)r=['staff'];const {id,...md2}=m;try{await ST.put(ORG,'members',id,{...md2,roles:r})}catch(err){toast(errMsg(err))}return}
   if(d.mout){const m=S.members.find(x=>x.id===d.mout);const {id,...md2}=m;try{await ST.put(ORG,'members',id,{...md2,active:m.active===false})}catch(err){toast(errMsg(err))}return}
@@ -1761,7 +1800,7 @@ document.addEventListener('click',async e=>{
     case 'lunchSheet':exportDoc(lunchSheetDoc(),`도시락_주문표_${lunchPeriod()[0]}`);break;
     case 'lunchCopyPrev':{const days=lunchPeriod(),n=lunchWeeks().length*7;let c=0;days.forEach(ds=>{if(lday(ds)&&(lday(ds).menu||lday(ds).off))return;const x=new Date(ds+'T00:00');x.setDate(x.getDate()-n);const p=lday(ymd(x));if(p&&(p.menu||p.off)){S.lunch.push({id:'d-'+ds,date:ds,menu:p.menu,off:p.off,note:p.off?p.note:'',guests:p.guests||0,status:'plan'});c++}});save();render();toast(c?`${c}일 메뉴를 가져왔어요 (이미 정한 날은 그대로)`:'가져올 메뉴가 없어요');break}
     case 'lcStoresSave':{const c=LC();c.stores=$('#lcStores').value.split('\n').map(x=>x.split('|').map(y=>y.trim())).filter(a=>a[0]).map(([name,phone,mobile,mobileName,note])=>({name,phone:phone||'',mobile:mobile||'',mobileName:mobileName||'',note:note||''}));const cur=c.stores.find(x=>x.name===c.store);if(cur){c.storePhone=cur.phone}save();render();toast('업체 목록을 저장했어요');break}
-    case 'lcMembersSave':{const c=LC();c.members=$('#lcMembers').value.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>({name:x.replace(/^-\s*/,''),active:!x.startsWith('-')}));save();render();toast('회원 명단을 저장했어요');break}
+    case 'lcMembersSave':{const c=LC(),old=Object.fromEntries(c.members.map(m=>[m.name,m]));c.members=$('#lcMembers').value.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>{const n=x.replace(/^-\s*/,'');return {...(old[n]||{}),name:n,active:!x.startsWith('-')}});save();render();toast('회원 명단을 저장했어요');break}
     case 'lcMenusSave':{const c=LC();c.menus=$('#lcMenus').value.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>{const [n,p]=x.split('|').map(y=>(y||'').trim());return {name:n,price:+String(p||'').replace(/[^\d]/g,'')||0}});
       c.alias=$('#lcAlias').value.split('\n').map(x=>x.split('=').map(y=>y.trim())).filter(a=>a[0]&&a[1]);c.centerItems=$('#lcCenter').value.split(',').map(x=>x.trim()).filter(Boolean);save();render();toast('메뉴를 저장했어요');break}
     case 'lcRulesSave':{const c=LC();c.rulesText=$('#lcRules').value;refreshFuture();const r=parseLunchRules(c.rulesText);save();render();toast(`규칙 ${r.rules.length}개 · 0.5+0.5 ${r.pairs.length}쌍을 읽었어요`);break}
@@ -1855,6 +1894,7 @@ document.addEventListener('change',e=>{
   if(el.id==='auOver'&&autoPlan){autoPreview(autoPlan.title,autoPlan.days);return}
   if(el.id==='expDetail'){expDetail=el.checked;return}
   if(el.id==='rSv'){const s=S.surveys.find(x=>x.id===el.value);if(s&&s.site&&s.site!=='all')$('#fSite').value=s.site;return}
+  if(el.dataset.myphone!==undefined){const v=el.value.trim();const {id,...m}=S.me;ST.put(ORG,'members',id,{...m,phone:v}).then(()=>toast('💾 휴대폰 번호를 저장했어요')).catch(err=>toast(/permission/.test(String(err))?'서버 규칙 업데이트가 필요해요 (관리자에게 알려 주세요)':errMsg(err)));return}
   if(el.dataset.myname!==undefined){const v=el.value.trim();if(!v)return;const {id,...m}=S.me;ST.put(ORG,'members',id,{...m,name:v}).then(()=>toast('이름을 바꿨어요')).catch(err=>toast(errMsg(err)));return}
   if(el.dataset.org){S.org.name=el.value.trim()||orgName();save();toast('저장했어요');return}
   if(el.dataset.dutydone!==undefined){const ds=dutySel||dutyDate(),L=DL(ds);putDuty({...L,done:{...(L.done||{}),[el.dataset.dutydone]:el.checked}});render();return}
