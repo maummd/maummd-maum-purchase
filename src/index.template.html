@@ -124,7 +124,12 @@ input:disabled{background:#F2F3F0;color:var(--sub)}
 .sg th.sat{background:#CFE3FF;color:#1D5FC2}.sg th.sun{background:#FFD3D3;color:#C62828}.sg th.today{background:#FF8A3D;color:#fff}
 .sg-c{border-right:1.5px solid #1B2623;vertical-align:middle;text-align:center;padding:9px 4px;height:80px;cursor:pointer;position:relative;background:#fff}.sg-c:active{background:#FFF7EE}
 .sg-c.today{box-shadow:inset 0 0 0 3px #FF8A3D}.sg-c.sel{box-shadow:inset 0 0 0 3px #2F5D50;background:#EEF6F2}
-.sg-ed{background:#fff;border:2px solid #2F5D50;border-radius:14px;padding:12px;margin:-4px 0 12px}.sg-ed select{font-size:15.5px;padding:9px 10px}
+.sg-ed{background:#fff;border:2px solid #2F5D50;border-radius:16px;padding:12px;margin:-4px 0 12px}.sg-ed.dirty{border-color:#E8913A;box-shadow:0 0 0 3px #FFE6CC}.sg-ed select{font-size:15.5px;padding:9px 10px}
+.sg-eh{display:flex;align-items:center;gap:6px}.sg-eh b{font-size:17px}
+.sg-tog{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}.sg-tog button{border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:10px 4px;font:inherit;font-weight:700;cursor:pointer}.sg-tog button.on{background:#2F5D50;color:#fff;border-color:#2F5D50}.sg-tog button:last-child.on{background:#8A938E;border-color:#8A938E}
+.sg-add{display:flex;gap:6px;margin-top:8px}.sg-add select{flex:1}.chg{color:#C26A12;font-weight:800}
+.sg-sw{margin-top:10px;background:#FFF1F3;border-radius:12px;padding:8px 10px;font-size:14px}.sg-sw summary{cursor:pointer;font-weight:700}.sg-sw div{padding:3px 0}.sg-sw .warn{color:#A33A30}
+.sg-sum{margin-top:10px;font-size:15px}.sg-save{display:grid;grid-template-columns:1fr 2fr;gap:8px;margin-top:12px;position:sticky;bottom:76px;background:#fff;padding-top:6px}.sg-save .btn{padding:13px;font-size:16px}.sg-save .btn[disabled]{opacity:.45}
 .sg-lines{margin-top:10px}.sg-line{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)}.sg-line b{min-width:26px;text-align:center;font-size:17px}
 .qb{width:38px;height:38px;border-radius:12px;border:1.5px solid #2F5D50;background:#fff;color:#2F5D50;font-size:20px;font-weight:800;cursor:pointer;line-height:1}
 .sg-new{margin-top:10px;background:#FFF8E6;border-radius:12px;padding:8px 10px}.chip.on{background:#2F5D50;color:#fff;border-color:#2F5D50}.sg-c.rest{background:repeating-linear-gradient(135deg,#FAFAF8 0 8px,#F1F2EE 8px 16px)}
@@ -943,14 +948,23 @@ function resolveItem(name){const c=LC(),n=nz(name);if(!n)return {skip:true,name:
   const al=(c.alias||[]).find(a=>nz(a[0])===n);if(al){const m2=c.menus.find(x=>nz(x.name)===nz(al[1]));return {store:true,name:m2?m2.name:al[1]}}
   return {store:true,name,unknown:true}}
 const priceOf=name=>{const m=(LC().menus||[]).find(x=>nz(x.name)===nz(name));return m?(+m.price||0):0};
-function planDay(ds){
-  const c=LC(),d=lday(ds);if(!c||!d||!d.menu||d.off)return null;
-  const R=LR(),absent=new Set(d.absent||[]),over=d.over||{};
+// 호불호: 싫어하는 메뉴가 메인이면 좋아하는 메뉴(가게 메뉴 중 이름에 그 낱말이 든 것)로 바꿔요
+const LP=()=>{const c=LC();if(!c)return {};if(!LP._c||LP._t!==c.prefsText){LP._c=parsePrefs(c.prefsText);LP._t=c.prefsText}return LP._c};
+const kwHit=(menu,kw)=>{const a=nz(menu),k=nz(kw);return !!k&&(a.includes(k)||kindOf(menu)===kw)};
+function prefSub(c,who,menu,P){const q=P[who];if(!q||!q.dislike.some(k=>kwHit(menu,k)))return null;
+  const bad=m=>q.dislike.some(k=>kwHit(m,k));
+  for(const k of q.like){const m=c.menus.find(x=>!NOT_MENU.test(x.name)&&kwHit(x.name,k)&&!bad(x.name));if(m)return {raw:m.name,why:`호불호: 싫어요(${q.dislike.filter(k=>kwHit(menu,k)).join(', ')}) → 좋아요 ${k}`}}
+  return {raw:menu,why:`호불호: ${q.dislike.filter(k=>kwHit(menu,k)).join(', ')} 싫어함 — 좋아하는 메뉴를 적으면 자동으로 바꿔요`,warn:true}}
+function planDay(ds,dd){
+  const c=LC(),d=dd||lday(ds);if(!c||!d||!d.menu||d.off)return null;
+  const R=LR(),P=LP(),absent=new Set(d.absent||[]),over=d.over||{};
   const people=c.members.filter(p=>p.active!==false&&!absent.has(p.name));
   const assign=people.map(p=>{
     if(over[p.name]!==undefined)return {who:p.name,raw:over[p.name],why:'직접 지정'};
     const r=R.rules.find(r=>ruleHit(r.match,d.menu)&&r.people.includes(p.name));
-    return r?{who:p.name,raw:r.sub,why:'규칙: '+r.label}:{who:p.name,raw:d.menu};
+    if(r)return {who:p.name,raw:r.sub,why:'규칙: '+r.label};
+    const ps=prefSub(c,p.name,d.menu,P);if(ps)return {who:p.name,raw:ps.raw,why:ps.why,pref:true,warn:ps.warn};
+    return {who:p.name,raw:d.menu};
   }).map(a=>({...a,...resolveItem(a.raw)}));
   const lines=new Map(),center=new Map(),skip=[];
   const add=(n,q)=>lines.set(n,(lines.get(n)||0)+q);
@@ -960,16 +974,20 @@ function planDay(ds){
   if(+d.guests>0)add(resolveItem(d.menu).name,+d.guests);
   const main=resolveItem(d.menu).name;
   if(d.fixed&&d.fixed.length){const arr=d.fixed.filter(l=>l.qty>0).map(l=>({name:l.name,qty:+l.qty,price:+l.price||priceOf(l.name)}));
-    pickNew(arr,d);
+    pickNew(arr,d);adjLines(arr,d);
     return {d,assign,lines:arr,center:[...center.entries()],skip,shared,notes:R.notes.filter(n=>ruleHit(n.match,d.menu)).map(n=>n.note),total:arr.reduce((s,l)=>s+l.qty*l.price,0),count:arr.reduce((s,l)=>s+l.qty,0),unknown:[],fixed:true}}
   const arr=[...lines.entries()].filter(([,q])=>q>0).sort((a,b)=>(b[0]===main)-(a[0]===main)||b[1]-a[1]).map(([name,qty])=>({name,qty,price:priceOf(name)}));
-  pickNew(arr,d);
+  pickNew(arr,d);adjLines(arr,d);
   const total=arr.reduce((s,l)=>s+l.qty*l.price,0),count=arr.reduce((s,l)=>s+l.qty,0);
   const notes=R.notes.filter(n=>ruleHit(n.match,d.menu)).map(n=>n.note);
   return {d,assign,lines:arr,center:[...center.entries()],skip,shared,notes,total,count,unknown:arr.filter(l=>resolveItem(l.name).unknown)};
 }
 // 한솥 신메뉴: 6천원대는 하루 1개까지, 메인 메뉴 1개를 신메뉴로 바꿔요 (인원 수는 그대로)
 const NEW_OK=p=>+p>=6000&&+p<7000;
+// 직접 더하고 뺀 수량 (회원 규칙 · 호불호 계산 위에 얹어요 → 규칙을 바꿔도 그대로 반영돼요)
+function adjLines(arr,d){Object.entries(d.adj||{}).forEach(([n,dv])=>{dv=+dv||0;if(!dv)return;const l=arr.find(x=>nz(x.name)===nz(n));
+  if(l)l.qty+=dv;else if(dv>0){const m=newMenus().find(x=>nz(x.name)===nz(n));arr.push({name:n,qty:dv,price:m?+m.price:priceOf(n),isNew:!!m,added:true})}});
+  for(let i=arr.length-1;i>=0;i--)if(arr[i].qty<=0)arr.splice(i,1)}
 const newMenus=()=>((LC()||{}).newMenus||[]);
 const isNewCap=n=>newMenus().some(m=>nz(m.name)===nz(n)&&NEW_OK(m.price));
 const newInDay=pl=>pl?pl.lines.filter(l=>isNewCap(l.name)).reduce((a,l)=>a+l.qty,0):0;
@@ -982,15 +1000,28 @@ function pickNew(arr,d){if(!d.newPick||!arr.length)return;const m=newMenus().fin
 const HSD_NEW_SUGGEST=[{name:'제육 잡채밥',price:6900,month:'2026-11'},{name:'벌교꼬막 비빔밥',price:7800,month:'2026-11'},{name:'치킨마요 제육볶음 콤보',price:7400,month:'2026-11'},{name:'치킨마요 돈까스도련님 콤보',price:7700,month:'2026-11'},{name:'더블 제육 잡채밥',price:9900,month:'2026-11'}];
 const HSD_MENU_URL='https://www.hsd.co.kr/menu/menu_list';
 let sgSel=null;
-function sgEditor(c,ds){const d=lday(ds)||{id:'d-'+ds,date:ds},pl=planDay(ds),w=new Date(ds+'T00:00').getDay();
-  const nm=newMenus(),ok=nm.filter(m=>NEW_OK(m.price));
-  return `<div class="sg-ed"><div class="row" style="justify-content:space-between;align-items:center"><b>✏️ ${md(ds)} 바로 고치기</b><span><button class="btn sm ghost" data-lday="${ds}">회원별 · 자세히</button> <button class="btn sm ghost" data-sgday="${ds}" aria-label="닫기">✕</button></span></div>
-   ${d.off||!d.menu?`<div class="row w" style="gap:8px;margin-top:8px"><select class="grow" data-sgmenu="${ds}"><option value="">${d.off?'X 주문 안 함 — 메뉴 골라 주문하기':'메뉴 골라 주문하기'}</option>${c.menus.map(m=>`<option>${esc(m.name)}</option>`).join('')}</select></div>${d.off&&d.note&&d.note!=='주문 안 함'?`<p class="muted" style="margin:6px 0 0">메모: ${esc(d.note)}</p>`:''}`:
-   `<label class="f" style="margin-top:8px">메인 메뉴</label><select data-sgmenu="${ds}" style="width:100%">${c.menus.map(m=>`<option ${m.name===d.menu?'selected':''}>${esc(m.name)}</option>`).join('')}${c.menus.some(m=>m.name===d.menu)?'':`<option selected>${esc(d.menu)}</option>`}</select>
-   ${pl?`<div class="sg-lines">${pl.lines.map((l,i)=>`<div class="sg-line"><span class="grow">${l.isNew?'🆕 ':''}${esc(l.name)}${l.price?` <small class="muted">${won(l.price)}</small>`:''}</span><button class="qb" data-sgq="${ds}|${i}|-1" aria-label="하나 빼기">−</button><b>${l.qty}</b><button class="qb" data-sgq="${ds}|${i}|1" aria-label="하나 더">＋</button></div>`).join('')}
-     <p class="muted" style="margin:4px 0 0;font-size:13px">총 ${pl.count}개 · ${won(pl.total)}${pl.fixed?' · 수량을 직접 정했어요 <button class="btn sm ghost" data-lrecalc="'+ds+'">규칙대로 되돌리기</button>':''}</p></div>`:''}
-   <div class="sg-new"><b>🆕 신메뉴 1개</b> <small class="muted">6천원대만 · 하루 1개 · 메인 1개를 바꿔요</small><div class="row w" style="gap:6px;margin-top:6px">${ok.length?ok.map(m=>`<button class="chip ${pl&&pl.lines.some(l=>nz(l.name)===nz(m.name))?'on':''}" data-sgnew="${ds}|${esc(m.name)}">${esc(m.name)} ${won(m.price)}</button>`).join(''):'<span class="muted" style="font-size:13px">6천원대 신메뉴가 없어요 — 아래 ‘🆕 한솥 신메뉴’에서 추가해요</span>'}${newInDay(pl)?`<button class="chip" data-sgnew="${ds}|">빼기</button>`:''}</div></div>
-   <div class="row w" style="gap:8px;margin-top:10px"><button class="btn sm ghost" data-sgoff="${ds}">X 이 날 주문 안 함</button></div>`}</div>`}
+let sgDraft=null; // 저장 전 고친 내용 {ds,menu,off,adj,newPick}
+const sgDoc=ds=>{const d=lday(ds)||{id:'d-'+ds,date:ds};if(!sgDraft||sgDraft.ds!==ds)return d;return {...d,menu:sgDraft.menu,off:sgDraft.off,adj:sgDraft.adj,newPick:sgDraft.newPick,note:sgDraft.off?(d.note&&d.note!=='주문 안 함'?d.note:'주문 안 함'):(d.off?'':d.note)}};
+const sgDirty=()=>{if(!sgDraft)return false;const d=lday(sgDraft.ds)||{};return (sgDraft.menu||'')!==(d.menu||'')||!!sgDraft.off!==!!d.off||JSON.stringify(sgDraft.adj||{})!==JSON.stringify(d.adj||{})||(sgDraft.newPick||'')!==(d.newPick||'')};
+function sgStart(ds){const d=lday(ds)||{};sgDraft={ds,menu:d.menu||'',off:!!d.off||!d.menu,adj:{...(d.adj||{})},newPick:d.newPick||''}}
+function sgEditor(c,ds){if(!sgDraft||sgDraft.ds!==ds)sgStart(ds);
+  const dr=sgDraft,d=sgDoc(ds),pl=dr.off?null:planDay(ds,d),saved=planDay(ds),dirty=sgDirty();
+  const nm=newMenus(),ok=nm.filter(m=>NEW_OK(m.price)),newNow=pl?pl.lines.find(l=>isNewCap(l.name)):null;
+  const sq=n=>{const l=saved&&saved.lines.find(x=>nz(x.name)===nz(n));return l?l.qty:0};
+  const opt=v=>c.menus.filter(m=>!NOT_MENU.test(m.name)).map(m=>`<option ${m.name===v?'selected':''}>${esc(m.name)}</option>`).join('');
+  const swaps=pl?pl.assign.filter(a=>a.why&&a.why!=='직접 지정'||a.skip):[];
+  return `<div class="sg-ed${dirty?' dirty':''}">
+   <div class="sg-eh"><b>✏️ ${md(ds)}</b>${dirty?'<span class="bd w">저장 전</span>':''}<span class="grow"></span><button class="btn sm ghost" data-lday="${ds}">회원별</button><button class="btn sm ghost" data-sgclose="1" aria-label="닫기">✕</button></div>
+   <div class="sg-tog"><button class="${dr.off?'':'on'}" data-sgoff="0">🍱 주문해요</button><button class="${dr.off?'on':''}" data-sgoff="1">✖ 주문 안 해요</button></div>
+   <label class="f">① 메인 메뉴 ${dr.off?'<small class="muted">고르면 주문하는 날이 돼요</small>':''}</label><select data-sgmenu="${ds}" style="width:100%"><option value="">${dr.off?'✖ 주문 안 함 — 메뉴를 고르면 주문해요':'메뉴를 골라 주세요'}</option>${opt(dr.off?'':dr.menu)}${!dr.off&&dr.menu&&!c.menus.some(m=>m.name===dr.menu)?`<option selected>${esc(dr.menu)}</option>`:''}</select>
+   ${dr.off?'':`
+   ${(lday(ds)||{}).fixed?`<div class="alert w" style="margin-top:8px;font-size:13.5px">📥 예전 주문표에서 가져온 수량이라 규칙 · 호불호가 반영되지 않아요. <button class="btn sm ghost" data-lrecalc="${ds}">규칙 · 호불호로 다시 계산</button></div>`:''}
+   ${pl?`<label class="f">② 메뉴별 수량 <small class="muted">− ＋ 로 바꿔요</small></label><div class="sg-lines">${pl.lines.map(l=>{const df=l.qty-sq(l.name);return `<div class="sg-line"><span class="grow">${l.isNew||isNewCap(l.name)?'🆕 ':''}${esc(l.name)}${l.price?` <small class="muted">${won(l.price)}</small>`:''}${df&&dirty&&saved?` <small class="chg">${df>0?'+':''}${df}</small>`:''}</span><button class="qb" data-sgq="${esc(l.name)}|-1" aria-label="${esc(l.name)} 하나 빼기">−</button><b>${l.qty}</b><button class="qb" data-sgq="${esc(l.name)}|1" aria-label="${esc(l.name)} 하나 더">＋</button></div>`}).join('')}</div>
+   <div class="sg-add"><select id="sgAddSel"><option value="">＋ 다른 메뉴 더 넣기…</option>${opt('')}</select><button class="btn sm" data-sgaddbtn="1">넣기</button></div>
+   <div class="sg-new"><b>🆕 신메뉴</b> <small class="muted">6천원대 · 하루 1개 · 메인 1개를 바꿔요</small><div class="row w" style="gap:6px;margin-top:6px">${ok.length?ok.map(m=>`<button class="chip ${newNow&&nz(newNow.name)===nz(m.name)?'on':''}" data-sgnew="${esc(m.name)}">${esc(m.name)} ${won(m.price)}</button>`).join(''):'<span class="muted" style="font-size:13px">6천원대 신메뉴가 없어요 — 아래 ‘🆕 한솥 신메뉴’에서 추가해요</span>'}${newNow?`<button class="chip" data-sgnew="">빼기</button>`:''}</div></div>
+   ${swaps.length?`<details class="sg-sw"><summary>❤️ 호불호 · 규칙으로 바뀐 회원 ${swaps.length}명</summary>${swaps.map(a=>`<div class="${a.warn?'warn':''}">${esc(a.who)} → <b>${esc(a.skip?'안 먹음':a.name)}</b> <small class="muted">${esc(a.why||'')}</small></div>`).join('')}<button class="btn sm ghost" data-ltab="set" style="margin-top:6px">❤️ 호불호 고치러 가기</button></details>`:''}
+   <div class="sg-sum">합계 <b>${pl.count}개</b> · ${won(pl.total)}${pl.notes&&pl.notes.length?`<br><small>⚠️ ${esc(pl.notes.join(' / '))}</small>`:''}</div>`:'<p class="muted" style="margin:8px 2px">메인 메뉴를 고르면 회원 규칙 · 호불호대로 수량을 계산해요.</p>'}`}
+   <div class="sg-save"><button class="btn ghost" data-sgcancel="1" ${dirty?'':'disabled'}>되돌리기</button><button class="btn" data-sgsave="1" ${dirty?'':'disabled'}>💾 저장하기</button></div></div>`}
 function addNewMenu(n,pr,mo){const c=LC();c.newMenus=c.newMenus||[];if(c.newMenus.some(m=>nz(m.name)===nz(n))){toast('이미 있는 신메뉴예요');return}
   c.newMenus.push({name:n,price:pr,month:mo||today().slice(0,7)});
   const m=c.menus.find(x=>nz(x.name)===nz(n));if(m){if(!+m.price)m.price=pr}else c.menus.push({name:n,price:pr,src:'new'});
@@ -1287,11 +1318,23 @@ function autoCard(c){const m=today().slice(0,7);const ms=[m,ymd(new Date(+m.slic
 function prefsCard(c){const P=parsePrefs(c.prefsText),od=orderDays(c);
   return `<div class="card"><h2>❤️ 회원 호불호 · 추천 설정</h2>
    <p class="muted">‘도시락 현황’의 x(못 먹음)는 자동으로 반영돼요. 그 밖에 좋아하는 것 · 싫어하는 것을 적어 주세요. 한 줄에 한 사람:<br><b>이름 좋아요: 스팸, 돈가스</b> · <b>이름 싫어요: 카레</b></p>
+   <p class="muted" style="font-size:13.5px;margin-top:4px">💡 싫어하는 메뉴가 나오는 날엔 그 회원 도시락을 <b>좋아하는 메뉴로 자동으로 바꿔요</b> (좋아요에 적은 낱말이 든 가게 메뉴 중 첫 번째). 적고 칸 밖을 누르면 바로 저장 · 반영돼요.</p>
    <textarea id="lcPrefs" style="min-height:140px;font-size:14px" placeholder="회원A 좋아요: 스팸, 치킨마요&#10;회원B 싫어요: 카레">${esc(c.prefsText||'')}</textarea>
-   <p class="muted" style="font-size:13px">읽은 내용: ${Object.keys(P).length}명 (${Object.entries(P).map(([k,v])=>`${esc(k)} ${v.like.length?'👍'+v.like.length:''}${v.dislike.length?' 👎'+v.dislike.length:''}`).join(', ')||'없음'})</p>
+   <div id="prefLive">${prefPreview(c.prefsText)}</div>
    <p class="muted" style="font-size:13px;margin-top:8px">주문 요일은 📋 주문표 탭 맨 위에서 바꿔요: ${orderDays(c).map(w=>DOWK[w]).join(' · ')}</p>
    <div class="two"><div><label class="f">1개 가격 상한 (선택)</label><input type="number" id="lcBudget" value="${+c.budget||''}" placeholder="예: 5500"></div><div><label class="f">추천에서 뺄 메뉴 (쉼표)</label><input id="lcExcl" value="${esc((c.autoExclude||[]).join(', '))}"></div></div>
-   <button class="btn sm" style="margin-top:10px" data-act="lcPrefsSave">호불호 · 설정 저장</button></div>`}
+   <button class="btn" style="margin-top:10px;width:100%" data-act="lcPrefsSave">💾 호불호 저장 · 주문에 바로 반영</button></div>`}
+// 호불호를 적는 동안 미리 보기: 읽은 사람 수 + 이번 주문 기간에 바뀌는 도시락
+function prefPreview(text){const c=LC();if(!c)return '';const P=parsePrefs(text),days=lunchPeriod().filter(ds=>{const d=lday(ds);return d&&d.menu&&!d.off});
+  const ch=[];days.forEach(ds=>{const d=lday(ds);c.members.filter(p=>p.active!==false&&!(d.absent||[]).includes(p.name)).forEach(p=>{
+    if((d.over||{})[p.name]!==undefined)return;if(LR().rules.some(r=>ruleHit(r.match,d.menu)&&r.people.includes(p.name)))return;
+    const ps=prefSub(c,p.name,d.menu,P);if(ps)ch.push(`${md(ds)} ${p.name}: ${d.menu} → ${ps.warn?'(좋아하는 메뉴 없음 — 그대로)':ps.raw}`)})});
+  const unknown=Object.keys(P).filter(n=>!c.members.some(m=>m.name===n));
+  return `<p class="muted" style="font-size:13px;margin:6px 0 0">읽은 내용: ${Object.keys(P).length}명 (${Object.entries(P).map(([k,v])=>`${esc(k)} ${v.like.length?'👍'+v.like.length:''}${v.dislike.length?' 👎'+v.dislike.length:''}`).join(', ')||'없음'})</p>
+   ${unknown.length?`<p style="font-size:13px;margin:4px 0 0;color:#A33A30">명단에 없는 이름: ${esc(unknown.join(', '))} — 회원 명단의 이름과 똑같이 적어 주세요</p>`:''}
+   ${ch.length?`<div class="alert ok" style="margin-top:8px;font-size:13.5px">이번 주문표에서 바뀌는 도시락 ${ch.length}개<br>${ch.slice(0,8).map(esc).join('<br>')}${ch.length>8?'<br>…':''}</div>`:'<p class="muted" style="font-size:13px;margin:4px 0 0">이번 주문표에서 바뀌는 도시락은 없어요.</p>'}`}
+// 규칙 · 호불호를 바꾸면, 아직 주문하지 않은 앞으로의 날은 ‘가져온 고정 수량’을 풀어 새 규칙대로 다시 계산해요
+function refreshFuture(){const t=today();let n=0;S.lunch.forEach(d=>{if(d.id&&d.id.startsWith('d-')&&d.date>=t&&(!d.status||d.status==='plan')&&d.fixed){delete d.fixed;n++}});return n}
 
 /* ----- 주문표 읽기 (표 글자 위치 → 날짜별 칸) ----- */
 // 도시락 주문표 읽기 (PDF 글자 위치 → 표) — 앱과 같은 코드를 node에서 시험
@@ -1576,25 +1619,31 @@ document.addEventListener('click',async e=>{
     const pick=o=>Object.fromEntries(keys.map(k=>[k,o?o[k]:undefined]).filter(([,v])=>v!==undefined));const a=pick(A),b=pick(B);
     const put=(ds,data,base)=>{const id='d-'+ds,i=S.lunch.findIndex(x=>x.id===id),cur=i<0?{id,date:ds}:S.lunch[i];const nd={id,date:ds,status:cur.status||'plan'};Object.assign(nd,data);if(!data.menu&&!data.off){nd.off=true;nd.note='요일 변경'}if(i<0)S.lunch.push(nd);else S.lunch[i]=nd};
     put(to,a);put(from,B&&(B.menu||B.off)?b:{off:true,note:`요일 변경 → ${md(to)}`});save();closeModal();toast(`${md(from)} → ${md(to)} 로 옮겼어요 — 변동사항 문자로 알려 주세요`);return}
-  if(d.lrecalc){const x=lday(d.lrecalc);if(x){delete x.fixed;save();if($('#modal').innerHTML)lunchDayForm(d.lrecalc);else render();toast('회원별 규칙으로 다시 계산했어요')}return}
+  if(d.lrecalc){const x=lday(d.lrecalc);if(x){delete x.fixed;save();if(sgDraft&&sgDraft.ds===d.lrecalc)sgStart(d.lrecalc);if($('#modal').innerHTML)lunchDayForm(d.lrecalc);else render();toast('회원별 규칙으로 다시 계산했어요')}return}
   // 주문표 달력에서 바로 고치기
-  if(d.sgday!==undefined){sgSel=sgSel===d.sgday?null:d.sgday;render();const e=document.querySelector('.sg-ed');if(e)e.scrollIntoView({block:'nearest',behavior:'smooth'});return}
-  if(d.sgq){const [ds,i,dv]=d.sgq.split('|'),pl=planDay(ds),x=lday(ds);if(!pl||!x)return;
-    const L=pl.lines.map(l=>({name:l.name,qty:l.qty,price:l.price}));
-    if(+dv>0&&isNewCap(L[+i].name)&&newInDay(pl)>=1){toast('6천원대 신메뉴는 하루 1개까지예요');return}
-    L[+i].qty=Math.max(0,L[+i].qty+(+dv));
-    if(L[+i].isNew||(x.newPick&&L[+i].name===x.newPick)){if(L[+i].qty===0)delete x.newPick}
-    x.fixed=L.filter(l=>l.qty>0);if(x.newPick)delete x.newPick;x.by=myName();x.at=new Date().toISOString();save();render();return}
-  if(d.sgnew!==undefined){const k=d.sgnew.indexOf('|'),ds=d.sgnew.slice(0,k),nm=d.sgnew.slice(k+1),x=lday(ds);if(!x)return;
-    const pl=planDay(ds),cur=pl?pl.lines.find(l=>isNewCap(l.name)):null;
-    if(x.fixed&&x.fixed.length){const F=x.fixed.map(l=>({...l})),mainN=resolveItem(x.menu).name,give=n=>{const mn=F.find(l=>l.name===mainN)||F.find(l=>!isNewCap(l.name));if(mn)mn.qty+=n;else F.push({name:mainN,qty:n,price:priceOf(mainN)})};
-      if(cur){const c2=F.find(l=>l.name===cur.name);if(c2){give(c2.qty);c2.qty=0}}
-      if(nm&&(!cur||cur.name!==nm)){const m=newMenus().find(y=>y.name===nm);if(!m||!NEW_OK(m.price)){toast('6천원대 신메뉴만 하루 1개 넣을 수 있어요');return}const mn=F.find(l=>l.name===mainN&&l.qty>0)||F.find(l=>!isNewCap(l.name)&&l.qty>0);if(!mn){toast('바꿀 메인 메뉴가 없어요');return}mn.qty-=1;F.push({name:m.name,qty:1,price:+m.price});toast(`${md(ds)} ${nm} 1개를 넣었어요 (메인 1개 대신)`)}else toast('신메뉴를 뺐어요');
-      x.fixed=F.filter(l=>l.qty>0);delete x.newPick}
-    else if(!nm||(cur&&cur.name===nm)){delete x.newPick;toast('신메뉴를 뺐어요')}else{const m=newMenus().find(y=>y.name===nm);if(!m||!NEW_OK(m.price)){toast('6천원대 신메뉴만 하루 1개 넣을 수 있어요');return}x.newPick=nm;toast(`${md(ds)} ${nm} 1개를 넣었어요 (메인 1개 대신)`)}
-    x.by=myName();x.at=new Date().toISOString();save();render();return}
-  if(d.sgoff){const ds=d.sgoff,x=lday(ds)||{id:'d-'+ds,date:ds};const nd={...x,off:true,note:'주문 안 함',by:myName(),at:new Date().toISOString()};delete nd.newPick;
-    const i=S.lunch.findIndex(y=>y.id===nd.id);if(i<0)S.lunch.push(nd);else S.lunch[i]=nd;save();render();toast(`${md(ds)} X — 주문 안 함`);return}
+  if(d.sgday!==undefined){if(sgDirty()&&sgDraft.ds!==d.sgday){toast('먼저 💾 저장하기나 되돌리기를 눌러 주세요');const e=document.querySelector('.sg-ed');if(e)e.scrollIntoView({block:'center',behavior:'smooth'});return}
+    if(sgSel===d.sgday){sgSel=null;sgDraft=null}else{sgSel=d.sgday;sgStart(d.sgday)}render();const e=document.querySelector('.sg-ed');if(e)e.scrollIntoView({block:'nearest',behavior:'smooth'});return}
+  if(d.sgclose){if(sgDirty()){toast('저장하지 않은 변경이 있어요 — 💾 저장하기나 되돌리기를 눌러 주세요');return}sgSel=null;sgDraft=null;render();return}
+  if(d.sgcancel){if(sgDraft)sgStart(sgDraft.ds);render();toast('되돌렸어요');return}
+  if(d.sgoff!==undefined&&sgDraft){sgDraft.off=d.sgoff==='1';if(!sgDraft.off&&!sgDraft.menu){const pr=(lday(sgDraft.ds)||{}).menu;if(pr)sgDraft.menu=pr}render();return}
+  if(d.sgq&&sgDraft){const k=d.sgq.lastIndexOf('|'),n=d.sgq.slice(0,k),dv=+d.sgq.slice(k+1);const pl=planDay(sgDraft.ds,sgDoc(sgDraft.ds));if(!pl)return;
+    if(dv>0&&isNewCap(n)&&newInDay(pl)>=1){toast('6천원대 신메뉴는 하루 1개까지예요');return}
+    const l=pl.lines.find(x=>nz(x.name)===nz(n));if(dv<0&&(!l||l.qty<=0))return;
+    sgDraft.adj[n]=(+sgDraft.adj[n]||0)+dv;if(!sgDraft.adj[n])delete sgDraft.adj[n];render();return}
+  if(d.sgaddbtn&&sgDraft){const n=($('#sgAddSel')||{}).value;if(!n){toast('더 넣을 메뉴를 골라 주세요');return}const pl=planDay(sgDraft.ds,sgDoc(sgDraft.ds));
+    if(isNewCap(n)&&newInDay(pl)>=1){toast('6천원대 신메뉴는 하루 1개까지예요');return}
+    sgDraft.adj[n]=(+sgDraft.adj[n]||0)+1;if(!sgDraft.adj[n])delete sgDraft.adj[n];render();toast(`${n} 1개를 더 넣었어요 — 💾 저장하기를 눌러 주세요`);return}
+  if(d.sgnew!==undefined&&sgDraft){const nm=d.sgnew,pl=planDay(sgDraft.ds,sgDoc(sgDraft.ds)),cur=pl?pl.lines.find(l=>isNewCap(l.name)):null;
+    Object.keys(sgDraft.adj).forEach(k=>{if(isNewCap(k)&&sgDraft.adj[k]>0)delete sgDraft.adj[k]});
+    if(!nm||(cur&&nz(cur.name)===nz(nm))){sgDraft.newPick=''}else{const m=newMenus().find(y=>y.name===nm);if(!m||!NEW_OK(m.price)){toast('6천원대 신메뉴만 하루 1개 넣을 수 있어요');return}sgDraft.newPick=nm}
+    render();return}
+  if(d.sgsave&&sgDraft){const ds=sgDraft.ds,x=lday(ds)||{id:'d-'+ds,date:ds,status:'plan'};
+    if(!sgDraft.off&&!sgDraft.menu){toast('메인 메뉴를 골라 주세요');return}
+    const nd={...x,date:ds,menu:sgDraft.off?(x.menu||''):sgDraft.menu,off:sgDraft.off,note:sgDraft.off?(x.off&&x.note?x.note:'주문 안 함'):(x.off?'':(x.note||'')),adj:{...sgDraft.adj},newPick:sgDraft.newPick||'',by:myName(),at:new Date().toISOString()};
+    if(!nd.newPick)delete nd.newPick;if(!Object.keys(nd.adj).length)delete nd.adj;
+    if(x.menu!==nd.menu&&x.fixed)delete nd.fixed;
+    const i=S.lunch.findIndex(y=>y.id===nd.id);if(i<0)S.lunch.push(nd);else S.lunch[i]=nd;save();sgStart(ds);render();
+    const pl=planDay(ds);toast(`💾 ${md(ds)} 저장 — ${pl?orderLine(pl):'주문 안 함'}`);return}
   if(d.newdel!==undefined){const c=LC();const m=(c.newMenus||[])[+d.newdel];if(!m)return;c.newMenus.splice(+d.newdel,1);S.lunch.filter(x=>x.newPick===m.name).forEach(x=>delete x.newPick);save();render();toast(`${m.name}을 신메뉴에서 뺐어요`);return}
   if(d.newsug){const [n,pr,mo]=d.newsug.split('|');addNewMenu(n,+pr,mo);return}
   if(d.lsave){const ds=d.lsave,old=lday(ds)||{id:'d-'+ds,date:ds};const offNote=$('#ldOffNote').value.trim();
@@ -1690,7 +1739,7 @@ document.addEventListener('click',async e=>{
     case 'auApply':{const P=autoPlan;if(!P)break;document.querySelectorAll('.auPick').forEach(x=>{P.list[+x.dataset.i].pick=x.value});let n=0;
       P.list.forEach(x=>{const id='d-'+x.date,i=S.lunch.findIndex(z=>z.id===id),old=i<0?{}:S.lunch[i];const nd={...old,id,date:x.date,menu:x.pick,off:false,note:'',status:old.status||'plan',auto:true,by:myName(),at:new Date().toISOString()};delete nd.fixed;if(i<0)S.lunch.push(nd);else S.lunch[i]=nd;n++});
       lunchStart=ymd(weekStart(new Date(P.list[0].date+'T00:00')));save();closeModal();toast(`${n}일 메뉴를 넣었어요 — 주문표(PDF)로 확인하세요`);break}
-    case 'lcPrefsSave':{const c=LC();c.prefsText=$('#lcPrefs').value;c.budget=+$('#lcBudget').value||0;c.autoExclude=$('#lcExcl').value.split(',').map(x=>x.trim()).filter(Boolean);save();render();toast('저장했어요');break}
+    case 'lcPrefsSave':{const c=LC();c.prefsText=$('#lcPrefs').value;const nf=refreshFuture();toast(`❤️ 호불호를 주문에 반영했어요${nf?` (예전 수량으로 고정된 앞으로의 ${nf}일도 다시 계산)`:''}`);c.budget=+$('#lcBudget').value||0;c.autoExclude=$('#lcExcl').value.split(',').map(x=>x.trim()).filter(Boolean);save();render();break}
     case 'lunchInit':{const c=LUNCH_DEFAULT();c.rulesText=($('#liRules')||{}).value||'';const R=parseLunchRules(c.rulesText);
       let names=(($('#liMembers')||{}).value||'').split('\n').map(x=>x.trim()).filter(Boolean);
       if(!names.length)names=[...new Set([...R.rules.flatMap(r=>r.people),...R.mentioned,...R.pairs.flat()])];
@@ -1702,7 +1751,7 @@ document.addEventListener('click',async e=>{
     case 'lcMembersSave':{const c=LC();c.members=$('#lcMembers').value.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>({name:x.replace(/^-\s*/,''),active:!x.startsWith('-')}));save();render();toast('회원 명단을 저장했어요');break}
     case 'lcMenusSave':{const c=LC();c.menus=$('#lcMenus').value.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>{const [n,p]=x.split('|').map(y=>(y||'').trim());return {name:n,price:+String(p||'').replace(/[^\d]/g,'')||0}});
       c.alias=$('#lcAlias').value.split('\n').map(x=>x.split('=').map(y=>y.trim())).filter(a=>a[0]&&a[1]);c.centerItems=$('#lcCenter').value.split(',').map(x=>x.trim()).filter(Boolean);save();render();toast('메뉴를 저장했어요');break}
-    case 'lcRulesSave':{const c=LC();c.rulesText=$('#lcRules').value;const r=parseLunchRules(c.rulesText);save();render();toast(`규칙 ${r.rules.length}개 · 0.5+0.5 ${r.pairs.length}쌍을 읽었어요`);break}
+    case 'lcRulesSave':{const c=LC();c.rulesText=$('#lcRules').value;refreshFuture();const r=parseLunchRules(c.rulesText);save();render();toast(`규칙 ${r.rules.length}개 · 0.5+0.5 ${r.pairs.length}쌍을 읽었어요`);break}
     case 'pwaInstall':if(_ip){_ip.prompt();_ip=null}break;
     case 'copyBiz':if(!SET().bizNo){toast('사업자등록번호가 아직 없어요');break}copy(SET().bizNo,'사업자등록번호를 복사했어요');break;
     case 'newOrder':window._resubmit=false;orderForm();break;
@@ -1776,10 +1825,12 @@ document.addEventListener('click',async e=>{
   }
 });
 let _leaveArm=0;function confirmLeave(){if(Date.now()-_leaveArm<4000)return true;_leaveArm=Date.now();toast('한 번 더 누르면 이 휴대폰에서 기관 연결을 끊어요');return false}
+// 호불호: 적는 대로 미리 보기, 칸 밖을 누르면 바로 저장 · 반영
+document.addEventListener('input',e=>{if(e.target.id==='lcPrefs'){const b=$('#prefLive');if(b)b.innerHTML=prefPreview(e.target.value)}});
 document.addEventListener('change',e=>{
   const el=e.target;
-  if(el.dataset&&el.dataset.sgmenu){const ds=el.dataset.sgmenu,v=el.value;if(!v)return;const x=lday(ds)||{id:'d-'+ds,date:ds};const nd={...x,date:ds,menu:v,off:false,note:x.off?'':(x.note||''),by:myName(),at:new Date().toISOString()};delete nd.fixed;delete nd.newPick;
-    const i=S.lunch.findIndex(y=>y.id===nd.id);if(i<0)S.lunch.push(nd);else S.lunch[i]=nd;save();render();toast(`${md(ds)} ${v}`);return}
+  if(el.id==='lcPrefs'&&canLunch()){const c=LC();if(!c||c.prefsText===el.value)return;c.prefsText=el.value;const nf=refreshFuture();save();render();toast(`❤️ 호불호를 저장하고 주문에 바로 반영했어요${nf?` (앞으로의 ${nf}일 다시 계산)`:''}`);return}
+  if(el.dataset&&el.dataset.sgmenu){if(!sgDraft)return;const v=el.value;if(sgDraft.menu!==v&&Object.keys(sgDraft.adj).length){sgDraft.adj={};toast('메인 메뉴가 바뀌어 더하고 뺀 수량을 처음으로 돌렸어요')}sgDraft.menu=v;sgDraft.off=!v;sgDraft.newPick='';render();return}
   if(el.id==='sheetIn'&&el.files[0]){const f=el.files[0];el.value='';modal('<h3>📥 주문표 읽는 중…</h3><p class="muted" id="shProg">파일을 여는 중…</p>');
     importSheetFile(f).then(r=>{sheetImport=r;sheetPreview()}).catch(err=>{console.error(err);modal(`<h3>읽지 못했어요</h3><p>${esc(err&&err.message||err)}</p><p class="muted" style="margin-top:6px">인터넷 연결이 필요해요 (읽는 도구를 처음 한 번 받아요).</p><div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn" data-act="closeModal">닫기</button></div>`)});return}
   if(el.id==='repMonth'){repMonth=el.value;render();return}
