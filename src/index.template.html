@@ -578,7 +578,7 @@ function orderRow(o){
   const L1=lastLog(o,'reject');
   return `<div class="ord"><div class="h"><span class="site s-${o.site}">${SN(o.site)}</span>${md(o.date)} · ${esc(o.vendor||'-')}${rc}${appCard(o)?'<span class="bd">원장님 앱카드</span>':''}</div>
    <div class="row" style="justify-content:space-between"><div class="n">${esc(o.name)}${o.spec?` <span class="muted">${esc(o.spec)}</span>`:''} · ${esc(o.qty||'')}</div><span class="money">${won(o.price)}</span></div>
-   <div class="muted" style="font-size:12.5px">${signLine(o)}${o.eta?` · 배송 예정 ${md(o.eta)}`:''}${o.meal?` · 식사일 ${md(o.meal)}`:''}${o.note?` · ${esc(o.note)}`:''}${o.issue?` · 문제: ${esc(o.issue)}`:''}${o.stage==='reject'&&L1?` · 반려(${esc(L1.name)}): ${esc(L1.note||'')}`:''}</div>
+   <div class="muted" style="font-size:12.5px">${signLine(o)}${o.eta?` · 배송 예정 ${md(o.eta)}`:''}${o.meal?` · 식사일 ${md(o.meal)}`:''}${o.note?` · ${esc(o.note)}`:''}${reqMemoExtra(o)}${o.issue?` · 문제: ${esc(o.issue)}`:''}${o.stage==='reject'&&L1?` · 반려(${esc(L1.name)}): ${esc(L1.note||'')}`:''}</div>
    <div class="row w" style="margin-top:6px">${b.join('')}</div></div>`;
 }
 function signLine(o){const p=[];const a=lastLog(o,'review'),f=lastLog(o,'final'),y=lastLog(o,'pay'),i=lastLog(o,'done');
@@ -789,7 +789,7 @@ function finalScreen(){const os=by('final');if(!os.length){toast('결재할 주�
   modal(`<h3>👨‍⚕️ 원장님 최종 결재</h3><p class="muted">${esc(orgName())} · ${os.length}건 · 합계 <b>${won(sumP(os))}</b></p>
   ${os.map(o=>`<div class="ord"><div class="h"><span class="site s-${o.site}">${SN(o.site)}</span>${esc(o.vendor||'')}${appCard(o)?'<span class="bd w">원장님 앱카드</span>':''}</div>
    <div class="row" style="justify-content:space-between"><div class="n">${esc(o.name)}${o.spec?` <span class="muted">${esc(o.spec)}</span>`:''} · ${esc(o.qty||'')}</div><span class="money">${won(o.price)}</span></div>
-   <div class="muted" style="font-size:12.5px">${signLine(o)}${o.note?' · '+esc(o.note):''}</div>
+   <div class="muted" style="font-size:12.5px">${signLine(o)}${o.note?' · '+esc(o.note):''}${reqMemoExtra(o)}</div>
    <input id="fn-${o.id}" placeholder="반려 사유 (반려할 때)" style="margin-top:6px;font-size:14px;padding:6px 8px">
    <div class="row" style="margin-top:6px"><button class="btn sm grow" data-finalok="${o.id}">✓ 결재</button><button class="btn sm danger grow" data-reject="${o.id}">반려</button></div></div>`).join('')}
   <div class="row" style="margin-top:12px"><button class="btn ghost grow" data-act="closeModal">닫기</button>${os.length>1?'<button class="btn grow" data-act="finalAll">모두 결재</button>':''}</div>`)}
@@ -1527,6 +1527,14 @@ function toggleCheck(id,cycle){
   else delete C[k];
 }
 function addReq(site,name,qty='',reason='',surveyId=''){S.requests.push({id:uid(),at:new Date().toISOString(),by:AUTH.uid,byName:myName(),site,name,qty,reason,surveyId,status:'submitted'})}
+// 수요 메모(필요한 이유 · 메모)를 주문서 메모로: "권OO 수요 — 화장실용" / 여러 명이면 이름별로
+function reqNote(rs){const names=[...new Set(rs.map(r=>r.byName).filter(Boolean))];const memos=rs.filter(r=>(r.reason||'').trim());
+  const m=memos.map(r=>(names.length>1?`${r.byName||''}: `:'')+r.reason.trim()).join(' / ');
+  return (names.length?names.join(', ')+' 수요':'수요')+(m?' — '+m:'')}
+// 예전에 만든 주문서도: 메모에 아직 없는 수요 메모를 함께 보여 줘요
+function reqMemoExtra(o){if(!o.reqIds||!o.reqIds.length)return '';const rs=o.reqIds.map(i=>S.requests.find(x=>x.id===i)).filter(r=>r&&(r.reason||'').trim()&&!(o.note||'').includes(r.reason.trim()));
+  const many=new Set(rs.map(r=>r.byName)).size>1;
+  return rs.length?` · 📝 수요 메모: ${esc(rs.map(r=>(many?(r.byName||'')+': ':'')+r.reason.trim()).join(' / '))}`:''}
 function finishReqs(o,st){(o.reqIds||[]).forEach(i=>{const r=S.requests.find(x=>x.id===i);if(r)r.status=st})}
 const errMsg=e=>{const c=(e&&e.code)||'';return ({'auth/invalid-credential':'이메일 또는 비밀번호가 맞지 않아요','auth/wrong-password':'비밀번호가 맞지 않아요','auth/user-not-found':'가입되지 않은 이메일이에요','auth/email-already-in-use':'이미 가입된 이메일이에요 — 로그인해 주세요','auth/weak-password':'비밀번호는 6자 이상이어야 해요','auth/invalid-email':'이메일 형식이 맞지 않아요','auth/too-many-requests':'시도가 너무 많아요 — 잠시 뒤 다시 해 주세요','auth/network-request-failed':'인터넷 연결을 확인해 주세요','permission-denied':'권한이 없어요 — Firestore 규칙 게시를 확인하세요','auth/configuration-not-found':'서버에서 이메일 로그인이 아직 켜져 있지 않아요 (Firebase Authentication → 이메일/비밀번호 사용)','auth/operation-not-allowed':'서버에서 이메일/비밀번호 로그인이 꺼져 있어요'}[c]||((e&&e.message)||'문제가 생겼어요'))+(c?` (${c})`:'')};
 
@@ -1620,7 +1628,7 @@ document.addEventListener('click',async e=>{
     if(q!=null)r.qty=q.trim();r.status=d.reqok?'accepted':'rejected';Object.assign(r,{midBy:AUTH.uid,midName:myName(),midAt:new Date().toISOString(),midNote:n.trim()});re();toast(d.reqok?'검수 통과 — 구매 담당에게 넘어가요':'반려했어요');return}
   // 구매 담당: 검수 통과 수요 → 주문서
   if(d.mkorder){const [site,name]=d.mkorder.split('|');const rs=S.requests.filter(r=>r.status==='accepted'&&r.site===site&&r.name===name);
-    orderForm({site,name,qty:rs.map(r=>r.qty).filter(Boolean).join(' + '),note:rs.map(r=>r.byName).join(', ')+' 수요',reqIds:rs.map(r=>r.id)},'수요 → 주문서');return}
+    orderForm({site,name,qty:rs.map(r=>r.qty).filter(Boolean).join(' + '),note:reqNote(rs),reqIds:rs.map(r=>r.id)},'수요 → 주문서');return}
   // 주문서 단계
   if(d.midok){const o=ord(d.midok);o.stage='final';logStage(o,'review');re();toast('검수 통과 — 원장님 결재로 올라가요');return}
   if(d.reject){const o=ord(d.reject);const box=$('#fn-'+o.id);let note=box?box.value.trim():'';
