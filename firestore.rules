@@ -151,8 +151,9 @@ service cloud.firestore {
         allow delete: if ppMgr() || (request.auth != null && request.auth.uid == m);
       }
       match /{col}/{id} {
-        allow read: if ppIn() && col != 'members';
-        allow write: if ppEdit() && col in ['attendance', 'scores', 'league', 'settings', 'stats'];
+        // private: 플레이어 연락처 — 매니저 · 기록 담당만
+        allow read: if ppIn() && col != 'members' && (col != 'private' || ppEdit());
+        allow write: if ppEdit() && col in ['attendance', 'scores', 'league', 'settings', 'stats', 'private'];
       }
     }
   }
