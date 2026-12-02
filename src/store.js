@@ -109,6 +109,8 @@ function firebaseStore(config) {
           sub(collection(db, "orgs", orgId, "orders"), "orders", true);
           sub(collection(db, "orgs", orgId, "lunch"), "lunch", true);
           sub(collection(db, "orgs", orgId, "members"), "members", true);
+          // 마음 검사 결과는 관리자만 (규칙: isAdmin)
+          if (roles.includes("admin")) { sub(collection(db, "orgs", orgId, "tests"), "tests", true); sub(collection(db, "orgs", orgId, "testLinks"), "testLinks", true); sub(collection(db, "orgs", orgId, "testResults"), "testResults", true); }
         } else {
           sub(query(collection(db, "orgs", orgId, "requests"), where("by", "==", uid)), "requests", true);
           onData({ orders: [], members: [], lunch: [] });
@@ -149,7 +151,7 @@ function localStore() {
     const o = D.orgs && D.orgs[D.orgId]; if (!o) return;
     const arr = c => Object.entries(o[c] || {}).map(([id, v]) => ({ id, ...v }));
     const me = { id: "local", ...(o.members || {}).local };
-    const all = { me, org: { id: D.orgId, ...o.doc }, surveys: arr("surveys"), requests: arr("requests"), orders: arr("orders"), members: arr("members"), lunch: arr("lunch") };
+    const all = { me, org: { id: D.orgId, ...o.doc }, surveys: arr("surveys"), requests: arr("requests"), orders: arr("orders"), members: arr("members"), lunch: arr("lunch"), tests: arr("tests"), testLinks: arr("testLinks"), testResults: arr("testResults") };
     listeners.forEach(f => f(clean(all)));
   };
   const emit = () => setTimeout(emitAll, 0);

@@ -106,6 +106,18 @@ service cloud.firestore {
       }
 
       // 결제 방지 키: 원장님 · 관리자가 정하고, 구매 담당이 확인
+      // 마음 검사: 결과 · 링크는 관리자만. 링크 토큰이 있어야만 (로그인 없이) 결과를 올릴 수 있어요.
+      match /tests/{id} { allow read, write: if isAdmin(org); }
+      match /testLinks/{k} { allow read, write: if isAdmin(org); }
+      match /testResults/{rid} {
+        allow create: if request.resource.data.keys().hasOnly(['k', 'name', 'recs', 'createdAt'])
+          && request.resource.data.k is string
+          && exists(/databases/$(database)/documents/orgs/$(org)/testLinks/$(request.resource.data.k))
+          && get(/databases/$(database)/documents/orgs/$(org)/testLinks/$(request.resource.data.k)).data.expMs > request.time.toMillis()
+          && request.resource.data.recs is list && request.resource.data.recs.size() <= 10;
+        allow read, delete: if isAdmin(org);
+      }
+
       match /secret/{k} {
         allow read: if hasRole(org, 'buyer') || hasRole(org, 'final') || isAdmin(org);
         allow write: if hasRole(org, 'final') || isAdmin(org);
@@ -150,9 +162,20 @@ service cloud.firestore {
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']));
         allow delete: if ppMgr() || (request.auth != null && request.auth.uid == m);
       }
+      // 마음 검사: 매니저 · 기록 담당만. 링크 토큰이 있어야만 결과를 올릴 수 있어요.
+      match /tests/{id} { allow read, write: if ppEdit(); }
+      match /testLinks/{k} { allow read, write: if ppEdit(); }
+      match /testResults/{rid} {
+        allow create: if request.resource.data.keys().hasOnly(['k', 'name', 'recs', 'createdAt'])
+          && request.resource.data.k is string
+          && exists(/databases/$(database)/documents/ppClubs/$(club)/testLinks/$(request.resource.data.k))
+          && get(/databases/$(database)/documents/ppClubs/$(club)/testLinks/$(request.resource.data.k)).data.expMs > request.time.toMillis()
+          && request.resource.data.recs is list && request.resource.data.recs.size() <= 10;
+        allow read, delete: if ppEdit();
+      }
       match /{col}/{id} {
         // private: 플레이어 연락처 — 매니저 · 기록 담당만
-        allow read: if ppIn() && col != 'members' && (col != 'private' || ppEdit());
+        allow read: if ppIn() && !(col in ['members', 'testLinks', 'testResults', 'tests']) && (col != 'private' || ppEdit());
         allow write: if ppEdit() && col in ['attendance', 'scores', 'league', 'settings', 'stats', 'private'];
       }
     }
