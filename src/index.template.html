@@ -1355,19 +1355,37 @@ function autoFill(days,overwrite){
     if(d&&(d.off||(d.menu&&!overwrite)))return;
     if(overwrite)ctx.used=ctx.used.filter(u=>u.date!==ds);
     const rk=rankDay(ds,ctx);if(!rk.length)return;
-    out.push({date:ds,pick:rk[0].menu,top:rk.slice(0,4)});ctx.used.push({date:ds,menu:rk[0].menu})});
+    out.push({date:ds,pick:rk[0].menu,top:rk.slice(0,6)});ctx.used.push({date:ds,menu:rk[0].menu})});
   return out;
 }
 function autoPreview(title,days){
   const ov=!!(document.getElementById('auOver')&&document.getElementById('auOver').checked);
-  autoPlan={days,list:autoFill(days,ov),title};
-  const L=autoPlan.list,c=LC();
+  autoPlan={days,list:autoFill(days,ov),title};autoRender()}
+function autoRender(){
+  const P=autoPlan,title=P.title,ov=!!(document.getElementById('auOver')&&document.getElementById('auOver').checked);
+  const L=P.list,c=LC();
   modal(`<h3>✨ ${esc(title)} 메뉴 추천</h3>
    <p class="muted">주문 요일: ${orderDays(c).map(w=>DOWK[w]).join(' · ')} · 이미 정한 날과 X(휴일) 날은 그대로 둬요. 날마다 다른 후보로 바꿀 수 있어요.</p>
    <label class="row" style="gap:8px;margin:8px 0"><input type="checkbox" id="auOver" ${ov?'checked':''} style="width:20px;height:20px">이미 메뉴를 정한 날도 새로 추천</label>
    ${L.length?`<div style="max-height:46vh;overflow:auto">${L.map((x,i)=>`<div class="ord"><div class="row" style="justify-content:space-between"><b>${md(x.date)}</b><select class="auPick" data-i="${i}" style="width:62%;font-size:14.5px;padding:7px">${x.top.map(t=>`<option value="${esc(t.menu)}" ${t.menu===x.pick?'selected':''}>${esc(t.menu)} (${t.score>0?'+':''}${t.score})</option>`).join('')}</select></div>
-     <div class="muted" style="font-size:13px">${esc((x.top.find(t=>t.menu===x.pick)||x.top[0]).why.join(' · ')||'모두 먹을 수 있어요 👍')}</div></div>`).join('')}</div>`:'<div class="empty">채울 빈 날이 없어요 (주문 요일 · 이미 정한 날 확인)</div>'}
-   <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn ghost" data-act="closeModal">닫기</button>${L.length?`<button class="btn" data-act="auApply">${L.length}일 넣기</button>`:''}</div>`);
+     <div class="muted" style="font-size:13px">${x.aiWhy&&x.aiPick===x.pick?`🤖 ${esc(x.aiWhy)}`:esc((x.top.find(t=>t.menu===x.pick)||x.top[0]).why.join(' · ')||'모두 먹을 수 있어요 👍')}</div></div>`).join('')}</div>`:'<div class="empty">채울 빈 날이 없어요 (주문 요일 · 이미 정한 날 확인)</div>'}
+   <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn ghost" data-act="closeModal">닫기</button>${L.length&&window.MAI?`<button class="btn ghost" data-act="auAI">🤖 AI로 고르기</button>`:''}${L.length?`<button class="btn" data-act="auApply">${L.length}일 넣기</button>`:''}</div>`);
+}
+// 🤖 AI 식단표 추천: 날마다 점수 상위 후보 안에서 골라요 (회원 이름은 보내지 않고 '대체 2명'처럼 숫자만)
+function aiMenuPlan(){
+  const P=autoPlan;if(!P||!P.list.length||!window.MAI)return;
+  document.querySelectorAll('.auPick').forEach(x=>{P.list[+x.dataset.i].pick=x.value});
+  const c=LC(),mon=+P.list[0].date.slice(5,7);
+  const recent=S.lunch.filter(d=>d.id.startsWith('d-')&&d.menu&&!d.off&&d.date<P.list[0].date).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,15).reverse().map(d=>`${md(d.date)} ${d.menu}`).join(', ');
+  MAI.panel({title:`${P.title} AI 식단표 추천`,color:'#2F5D50',intro:'날마다 점수 상위 후보 안에서 겹치지 않고 골고루 먹도록 골라요. 회원 이름은 보내지 않아요.',useLabel:'추천 목록에 반영',
+    build:()=>({names:(c.members||[]).map(m=>m.name),
+      system:'한국 기관의 단체 도시락(한솥도시락 등) 식단을 짜는 영양 · 급식 도우미입니다. 주어진 후보 밖의 메뉴는 절대 고르지 마세요. 한국어로 답하세요.',
+      prompt:`${mon}월 도시락 식단을 정해 주세요.\n규칙: ① 날마다 그날 후보 중 하나만 고르기(메뉴 이름은 글자 그대로) ② 같은 메뉴는 2주 안에 다시 쓰지 않기 ③ 같은 종류(돈가스 · 치킨 · 볶음밥 · 덮밥 · 면 등)가 연달아 나오지 않게 ④ 고기 · 생선 · 채소 · 국물 메뉴를 골고루 ⑤ 계절(${mon}월)에 맞게 ⑥ 점수(+는 좋아함, -는 대체 · 못 먹음 · 싫어함 인원)가 너무 낮은 메뉴는 피하기.\n최근 먹은 메뉴: ${recent||'없음'}\n\n날짜별 후보 (메뉴 (점수: 이유)):\n`+P.list.map(x=>`${x.date.slice(5)}(${DOWK[new Date(x.date+'T00:00').getDay()]}): `+x.top.map(t=>`${t.menu} (${t.score>0?'+':''}${t.score}${t.why.length?': '+t.why.join(', '):''})`).join(' / ')).join('\n')+`\n\n답 형식: 먼저 날짜마다 한 줄씩 "MM-DD | 메뉴 이름 | 고른 이유(20자 이내)"로 쓰고, 마지막에 '한 줄 총평'을 쓰세요.`}),
+    onUse:t=>{let n=0;t.split(/\n/).forEach(ln=>{const m=ln.replace(/[*`]/g,'').match(/(\d{1,2})[-./](\d{1,2})[^|]*\|\s*([^|]+?)\s*\|\s*(.*)$/);if(!m)return;
+        const k=String(m[1]).padStart(2,'0')+'-'+String(m[2]).padStart(2,'0'),x=P.list.find(z=>z.date.slice(5)===k);if(!x)return;
+        const want=nz(m[3]),hit=x.top.find(o=>nz(o.menu)===want)||x.top.find(o=>nz(o.menu).includes(want)||want.includes(nz(o.menu)));
+        if(hit){x.pick=hit.menu;x.aiPick=hit.menu;x.aiWhy=m[4].trim().slice(0,40);n++}});
+      autoRender();toast(n?`🤖 ${n}일을 AI 추천으로 바꿨어요 — 확인 후 ‘넣기’를 누르세요`:'AI 답에서 날짜 · 메뉴를 찾지 못했어요')}});
 }
 function dayRecoHtml(ds){const ctx=autoCtx();ctx.used=ctx.used.filter(u=>u.date!==ds);const rk=rankDay(ds,ctx).slice(0,5);
   return `<div class="card" style="margin:10px 0 0;padding:12px"><h3 style="margin-top:0">✨ ${md(ds)} 추천 메뉴</h3>${rk.map((r,i)=>`<button class="lrow" data-reco="${esc(r.menu)}" style="padding:8px 0"><span class="ldate" style="width:28px">${i+1}</span><span class="grow"><b>${esc(r.menu)}</b><span class="muted" style="display:block;font-size:13px">${esc(r.why.join(' · ')||'모두 먹을 수 있어요 👍')}</span></span><span class="bd ${r.score>=0?'ok':'w'}">${r.score>0?'+':''}${r.score}</span></button>`).join('')}<p class="muted" style="font-size:12.5px">누르면 메뉴 칸에 들어가요. 저장해야 반영돼요.</p></div>`}
@@ -1854,6 +1872,7 @@ document.addEventListener('click',async e=>{
     case 'smsChanges':{const c=LC(),ch=sheetChanges();if(!ch.length){toast('바뀐 것이 없어요');break}sendMenu({title:'변동사항 보내기',subject:'도시락 변동사항',text:changesSms(ch),num:smsTarget(c),askNum:true,onSent:()=>{const c=LC();
       ch.forEach(x=>{c.sent.days[x.ds]=x.to});c.sent.changedAt=new Date().toISOString();save();render();toast('보낼 앱을 열었어요 — 그 앱에서 보내기를 눌러 주세요')}});break}
     case 'auPeriod':{const days=lunchPeriod();autoPreview(`${md(days[0])} ~ ${md(days[days.length-1])}`,days);break}
+    case 'auAI':aiMenuPlan();break;
     case 'auApply':{const P=autoPlan;if(!P)break;document.querySelectorAll('.auPick').forEach(x=>{P.list[+x.dataset.i].pick=x.value});let n=0;
       P.list.forEach(x=>{const id='d-'+x.date,i=S.lunch.findIndex(z=>z.id===id),old=i<0?{}:S.lunch[i];const nd={...old,id,date:x.date,menu:x.pick,off:false,note:'',status:old.status||'plan',auto:true,by:myName(),at:new Date().toISOString()};delete nd.fixed;if(i<0)S.lunch.push(nd);else S.lunch[i]=nd;n++});
       lunchStart=ymd(weekStart(new Date(P.list[0].date+'T00:00')));save();closeModal();toast(`${n}일 메뉴를 넣었어요 — 주문표(PDF)로 확인하세요`);break}
@@ -1999,7 +2018,7 @@ const IS_WEB=!window.AdminAndroid,WEB_URL='https://maummd.github.io/purchase/';
 function webCard(){if(!IS_WEB||matchMedia('(display-mode: standalone)').matches)return '';
   return `<div class="card"><h2>📲 홈 화면에 추가</h2><p class="muted" style="font-size:12.5px">설치 없이 이 주소로 바로 써요. 홈 화면에 추가하면 앱처럼 아이콘이 생겨요.<br>안드로이드: 크롬 메뉴(⋮) → ‘홈 화면에 추가’ · 아이폰: 사파리 공유 → ‘홈 화면에 추가’</p>${_ip?'<button class="btn" style="margin-top:8px" data-act="pwaInstall">홈 화면에 추가</button>':''}</div>`}
 window.nuBack=function(){if($('#modal').innerHTML){closeModal();return true}const T=tabs();if(ORG&&view!==T[0][0]){view=T[0][0];render();scrollTo(0,0);return true}return false};
-window.__test={sheetImage,changesSms,sheetChanges,autoFill,rankDay,autoCtx,parsePrefs,shParsePages,shParseCell,importSheetFile,planDay,parseLunchRules,lunchSheetDoc,lunchServeDoc,S:()=>S,buildReminders,myQueue,monthDoc,handoverDoc,bizValid,sha};
+window.__test={autoPreview,aiMenuPlan,LUNCH_DEFAULT,sheetImage,changesSms,sheetChanges,autoFill,rankDay,autoCtx,parsePrefs,shParsePages,shParseCell,importSheetFile,planDay,parseLunchRules,lunchSheetDoc,lunchServeDoc,S:()=>S,buildReminders,myQueue,monthDoc,handoverDoc,bizValid,sha};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(payPending)onReturn();syncReminders()}});
 </script>
 </body></html>
