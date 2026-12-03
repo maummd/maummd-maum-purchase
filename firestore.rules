@@ -107,6 +107,20 @@ service cloud.firestore {
 
       // 결제 방지 키: 원장님 · 관리자가 정하고, 구매 담당이 확인
       // 마음 검사: 결과 · 링크는 관리자만. 링크 토큰이 있어야만 (로그인 없이) 결과를 올릴 수 있어요.
+      // 직원 게시판: 구성원 모두 글 · 댓글 · 공감, 공지 · 고정 · 정리는 관리자
+      match /posts/{pid} {
+        allow read: if isMember(org) || isOwner(org);
+        allow create: if (isMember(org) || isOwner(org)) && request.resource.data.uid == request.auth.uid
+          && request.resource.data.body is string && request.resource.data.body.size() <= 3000
+          && (isAdmin(org) || (request.resource.data.notice == false && request.resource.data.pinned == false));
+        allow update: if isAdmin(org)
+          || (isMember(org) && resource.data.uid == request.auth.uid && request.resource.data.uid == resource.data.uid
+              && request.resource.data.notice == resource.data.notice && request.resource.data.pinned == resource.data.pinned
+              && request.resource.data.body.size() <= 3000)
+          || (isMember(org) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['comments', 'likes'])
+              && request.resource.data.comments.size() <= 300);
+        allow delete: if isAdmin(org) || (isMember(org) && resource.data.uid == request.auth.uid);
+      }
       match /tests/{id} { allow read, write: if isAdmin(org); }
       match /testLinks/{k} { allow read, write: if isAdmin(org); }
       match /testResults/{rid} {
@@ -172,6 +186,20 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/ppClubs/$(club)/testLinks/$(request.resource.data.k)).data.expMs > request.time.toMillis()
           && request.resource.data.recs is list && request.resource.data.recs.size() <= 10;
         allow read, delete: if ppEdit();
+      }
+      // 클럽 게시판: 회원 모두 글 · 댓글 · 공감, 공지 · 고정 · 정리는 매니저 · 기록 담당
+      match /posts/{pid} {
+        allow read: if ppIn();
+        allow create: if ppIn() && request.resource.data.uid == request.auth.uid
+          && request.resource.data.body is string && request.resource.data.body.size() <= 3000
+          && (ppEdit() || (request.resource.data.notice == false && request.resource.data.pinned == false));
+        allow update: if ppEdit()
+          || (ppIn() && resource.data.uid == request.auth.uid && request.resource.data.uid == resource.data.uid
+              && request.resource.data.notice == resource.data.notice && request.resource.data.pinned == resource.data.pinned
+              && request.resource.data.body.size() <= 3000)
+          || (ppIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['comments', 'likes'])
+              && request.resource.data.comments.size() <= 300);
+        allow delete: if ppEdit() || (ppIn() && resource.data.uid == request.auth.uid);
       }
       match /{col}/{id} {
         // private: 플레이어 연락처 — 매니저 · 기록 담당만

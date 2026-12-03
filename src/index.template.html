@@ -170,6 +170,7 @@ input:disabled{background:#F2F3F0;color:var(--sub)}
 <script src="lib/maumm-tests.js"></script>
 <script src="lib/maumm-export.js"></script>
 <script src="lib/maumm-ai.js"></script>
+<script src="lib/maumm-board.js"></script>
 <script>/*BUNDLE*/</script>
 <script>
 /* ===================== 마음 살림 (물품 구매 · 결재 · 도시락 · 지출) =====================
@@ -242,7 +243,7 @@ const DEFAULT_NOTI={on:true,time:'09:00',monthDay:1,weekDay:1,w2Days:[1,4],lunch
 
 /* ===================== 상태 ===================== */
 let AUTH=null,ORG=null,UNSUB=null,ready=false;
-let S={me:null,org:null,members:[],requests:[],orders:[],surveys:[],lunch:[]};
+let S={me:null,org:null,members:[],requests:[],orders:[],surveys:[],lunch:[],posts:[]};
 let LUNCH_ERR='';         // 도시락 서버 저장 · 읽기 거절 (보안 규칙 미게시)
 let BASE={};               // 서버에서 받은 마지막 모습 (바뀐 것만 저장하기 위해)
 const LK='mp-prefs-v1';
@@ -458,6 +459,22 @@ function homeEvents(y,m){
     const C=DC(),last=new Date(y,m+1,0).getDate();for(let i=1;i<=last;i++){const d=new Date(y,m,i);if(d.getDay()===+C.day){const ds=ymd(d),L=DL(ds);add(ds,{e:'🗓️',t:`당직${L.who?' · '+L.who:''}${L.paid?' · 지원금 지급 완료':L.cash?' · 현금 준비 완료':''}`,c:'#2F5D50'})}}
   }
   return E}
+// ---------- 💬 직원 게시판 (공지 · 업무 공유 · 건의 · 자유) ----------
+const bdKey=()=>'mp-'+((S.org&&S.org.id)||'org');
+function boardBtn(){if(!window.MBoard)return'';const n=MBoard.unread(S.posts,bdKey(),S.me&&S.me.id),nt=(S.posts||[]).filter(p=>p.pinned).sort((a,b)=>String(b.at).localeCompare(String(a.at)))[0];
+  return `<button class="btn ${n?'':'ghost'}" style="width:100%;margin-bottom:12px;padding:12px;text-align:left" data-act="board">💬 직원 게시판${n?` <span class="bd e">새 글 ${n}</span>`:''}${nt?`<div class="muted" style="font-size:12.5px;margin-top:2px;color:${n?'#fff':''}">📌 ${esc((nt.title||nt.body||'').slice(0,40))}</div>`:''}</button>`}
+function openBoard(){
+  if(!window.MBoard)return toast('게시판을 불러오지 못했어요');
+  const ORGID=S.org&&S.org.id,B='posts',P=()=>S.posts||[];
+  MBoard.open({key:bdKey(),title:`${orgName()} 직원 게시판`,color:'#2F5D50',crisis:false,
+    me:{uid:S.me.id,name:myName(),admin:has('admin')},
+    cats:[['work','업무 공유'],['ask','요청 · 건의'],['free','자유'],['thanks','칭찬 · 감사']],
+    note:'우리 기관 구성원만 볼 수 있어요. 환자 · 회원의 이름이나 진료 정보는 올리지 말아 주세요.',placeholder:'공유할 내용을 적어 주세요. 환자 · 회원 개인정보는 적지 말아 주세요.',
+    listen:cb=>{let last='';const f=()=>{const l=P(),k=JSON.stringify(l);if(k!==last){last=k;cb(l)}};f();const t=setInterval(f,700);return()=>clearInterval(t)},
+    add:d=>ST.put(ORGID,B,'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),d),
+    patch:(id,d)=>{const o=P().find(x=>x.id===id)||{};const {id:_,...rest}={...o,...d};return ST.put(ORGID,B,id,rest)},
+    del:id=>ST.del(ORGID,B,id),onClose:()=>render()});
+}
 function vHome(){
   const q=myQueue(),rl=myRoles();
   const showRoutine=has('buyer')||has('mid');
@@ -466,6 +483,7 @@ function vHome(){
   return hdr('마음 살림',`${esc(orgName())} · ${esc(myName())}${window.MToday?'':` · ${new Date().getMonth()+1}월 ${new Date().getDate()}일`}`)+
   `<div class="row w" style="margin:-4px 0 10px">${roleBadges(rl.filter(r=>r!=='staff'))}</div>`+
   (window.MToday?'<div id="mtoday"></div>':'')+
+  boardBtn()+
   ((has('buyer')||has('final'))?bizCard():'')+
   (q.length?`<div class="card"><h2>내 차례 <span class="bd e">${q.length}</span></h2>${q.map(a=>`<button class="alert ${a.lvl}" style="display:block;width:100%;text-align:left" ${a.act?`data-act="${a.act}"`:`data-go="${a.go}"${a.of?` data-of="${a.of}"`:''}`}>${esc(a.txt)} ›</button>`).join('')}</div>`:'<div class="alert ok">✅ 지금 내 차례인 결재 · 검수 · 결제가 없어요</div>')+
   (has('final')&&by('final').length?`<button class="btn" style="width:100%;margin-bottom:12px;padding:13px" data-act="finalView">👨‍⚕️ 결재하기 (${by('final').length}건)</button>`:'')+
@@ -1944,6 +1962,7 @@ document.addEventListener('click',async e=>{
         onSave:rec=>{const L=DL(ds);putDuty({...L,sheets:[...(L.sheets||[]),{id:rec.id,name:rec.name,date:rec.date,fields:rec.fields,items:rec.items,total:rec.total,band:rec.band,memo:rec.memo,by:myName()}].slice(-30)});render()},
         history:dutyHist(ds)});break}
     case 'aiSetup':if(window.MAI)MAI.setup({color:'#2F5D50',onChange:()=>render()});break;
+    case 'board':openBoard();break;
     case 'aiSpend':if(window.MAI)MAI.panel({title:`${repMonth.replace('-','년 ')}월 지출 분석`,color:'#2F5D50',build:()=>{
       const paidIn=m=>S.orders.filter(o=>(o.date||'').startsWith(m)&&['ship','arrived','done','issue'].includes(o.stage));
       const line=o=>`${o.date} · ${o.site||'-'} · ${o.vendor||'-'} · ${(o.lines||o.items||[]).map(l=>`${l.name||l.item||''}×${l.qty||1}`).join(', ')||o.title||''} · ${+o.price||0}원`;

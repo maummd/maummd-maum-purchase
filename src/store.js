@@ -104,6 +104,7 @@ function firebaseStore(config) {
       const startRest = () => {
         sub(O(orgId), "org");
         sub(collection(db, "orgs", orgId, "surveys"), "surveys", true);
+        sub(collection(db, "orgs", orgId, "posts"), "posts", true); // 직원 게시판: 구성원 모두
         if (isManager(roles)) {
           sub(collection(db, "orgs", orgId, "requests"), "requests", true);
           sub(collection(db, "orgs", orgId, "orders"), "orders", true);
@@ -151,7 +152,7 @@ function localStore() {
     const o = D.orgs && D.orgs[D.orgId]; if (!o) return;
     const arr = c => Object.entries(o[c] || {}).map(([id, v]) => ({ id, ...v }));
     const me = { id: "local", ...(o.members || {}).local };
-    const all = { me, org: { id: D.orgId, ...o.doc }, surveys: arr("surveys"), requests: arr("requests"), orders: arr("orders"), members: arr("members"), lunch: arr("lunch"), tests: arr("tests"), testLinks: arr("testLinks"), testResults: arr("testResults") };
+    const all = { me, org: { id: D.orgId, ...o.doc }, surveys: arr("surveys"), posts: arr("posts"), requests: arr("requests"), orders: arr("orders"), members: arr("members"), lunch: arr("lunch"), tests: arr("tests"), testLinks: arr("testLinks"), testResults: arr("testResults") };
     listeners.forEach(f => f(clean(all)));
   };
   const emit = () => setTimeout(emitAll, 0);
