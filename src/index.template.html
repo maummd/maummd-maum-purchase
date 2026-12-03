@@ -780,14 +780,25 @@ const IS_MOBILE=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 function shopUrl(o){
   let u=String(o.url||'').trim();
   if(u&&!/^https?:\/\//i.test(u)&&/^[\w.-]+\.[a-z]{2,}(\/|$)/i.test(u))u='https://'+u;   // 'smartstore.naver.com/…' 처럼 앞이 빠진 주소
-  if(/^https?:\/\//i.test(u))return u;
+  if(/^https?:\/\//i.test(u))return fixCoupang(u);
   const q=encodeURIComponent([o.name,o.spec].filter(Boolean).join(' '));
   if(o.vendor==='네이버')return IS_MOBILE?`https://msearch.shopping.naver.com/search/all?query=${q}`:`https://search.shopping.naver.com/search/all?query=${q}`;
-  return `https://www.coupang.com/np/search?q=${q}`}
+  return IS_MOBILE?`https://m.coupang.com/nm/search?q=${q}`:`https://www.coupang.com/np/search?q=${q}`}
+// 쿠팡은 휴대폰에서 PC 검색 주소(/np/search)를 열면 '사용권한이 없습니다'로 막아요 → 모바일 검색 주소로 바꿔요
+function fixCoupang(u){
+  try{const x=new URL(u);if(!/(^|\.)coupang\.com$/.test(x.hostname))return u;
+    if(IS_MOBILE&&/^\/np\/search/.test(x.pathname)){const q=x.searchParams.get('q')||x.searchParams.get('component')||'';return `https://m.coupang.com/nm/search?q=${encodeURIComponent(q)}`}
+    if(!IS_MOBILE&&x.hostname==='m.coupang.com'&&/^\/nm\/search/.test(x.pathname))return `https://www.coupang.com/np/search?q=${encodeURIComponent(x.searchParams.get('q')||'')}`;
+    // 추적용 꼬리표가 붙은 상품 주소는 상품 번호만 남겨요
+    const m=x.pathname.match(/\/vp\/products\/(\d+)/);if(m){const it=x.searchParams.get('itemId'),vi=x.searchParams.get('vendorItemId');return `https://${IS_MOBILE?'m':'www'}.coupang.com/vp/products/${m[1]}${it?`?itemId=${it}${vi?`&vendorItemId=${vi}`:''}`:''}`}
+    return u}catch(e){return u}}
 const lastUrl=(name,site)=>{const x=S.orders.filter(o=>o.name===name&&o.url).sort((a,b)=>(b.date||'').localeCompare(a.date||''));return (x.find(o=>o.site===site)||x[0]||{}).url||''};
 // 열기: 안드로이드 앱은 쿠팡 · 네이버 앱/브라우저로, 웹은 새 창으로. 새 창이 막히면 누를 수 있는 링크를 보여 줘요.
 function openShop(url){
+  url=fixCoupang(url);
   if(window.AdminAndroid&&AdminAndroid.openUrl){AdminAndroid.openUrl(url);return}
+  // 쿠팡 · 네이버는 다른 사이트에서 넘어온 정보(referrer)가 있으면 막기도 해서, 정보를 빼고 새 탭으로 열어요
+  if(/coupang\.com|naver\.com/.test(url)){const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';document.body.appendChild(a);a.click();a.remove();return}
   let w=null;try{w=window.open(url,'_blank');if(w)try{w.opener=null}catch(e){}}catch(e){}
   if(!w){const host=(url.match(/^https?:\/\/([^/]+)/)||[])[1]||'';
     modal(`<h3>쇼핑몰 열기</h3><p class="muted">브라우저가 새 창을 막았어요. 아래 버튼을 눌러 주세요.</p><p style="margin-top:6px;word-break:break-all;font-size:13px">${esc(host)}</p><div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn ghost" data-act="closeModal">닫기</button><a class="btn" href="${esc(url)}" target="_blank" rel="noopener" data-closeafter="1" style="text-decoration:none">열기</a></div>`)}
