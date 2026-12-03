@@ -168,6 +168,7 @@ input:disabled{background:#F2F3F0;color:var(--sub)}
 <script src="lib/maumm-scan.js"></script>
 <script src="lib/maumm-today.js"></script>
 <script src="lib/maumm-tests.js"></script>
+<script src="lib/maumm-ai.js"></script>
 <script>/*BUNDLE*/</script>
 <script>
 /* ===================== 마음 살림 (물품 구매 · 결재 · 도시락 · 지출) =====================
@@ -654,6 +655,7 @@ function vReport(){
   ${expenseCard()}
   <div class="row" style="margin:14px 0 10px"><select id="repMonth" class="grow">${ms.map(m=>`<option value="${m}" ${m===repMonth?'selected':''}>${m.replace('-','년 ')}월</option>`).join('')}</select><button class="btn" data-act="printMonth">📄 문서</button></div>
   <div class="card"><div class="sum"><div><b>${won(tot)}</b><span>결제 합계</span></div><div><b>${paid.length}</b><span>결제 건</span></div><div><b>${os.length-paid.length}</b><span>결재 · 결제 전</span></div></div></div>
+  ${window.MAI&&(has('admin')||has('mid')||has('final')||has('buyer'))?`<div class="card"><h2>🤖 AI 지출 분석</h2><p class="muted" style="margin:0 0 8px">이번 달 결제 내역을 지난달 · 최근 6개월과 비교해 늘어난 항목 · 아낄 곳 · 재고 계획을 정리해요. 사람 이름은 보내지 않아요.</p><div class="row w" style="gap:8px"><button class="btn grow" data-act="aiSpend">분석하기</button><button class="btn ghost grow" data-act="aiSetup">${MAI.has()?'AI 연결 관리':'AI 연결하기 (무료 키)'}</button></div></div>`:''}
   <div class="card"><h2>장소별</h2>${grp(o=>o.site).length?grp(o=>o.site).map(([k,v])=>`<div style="margin-bottom:6px"><div class="row" style="justify-content:space-between;font-size:13.5px"><span class="site s-${k}">${SN(k)}</span><span class="money">${won(v)}</span></div><div class="bar"><i style="width:${tot?v/tot*100:0}%;background:${cols[k]}"></i></div></div>`).join(''):'<div class="empty">이 달 결제가 없어요</div>'}
    ${paid.length?`<h3>구매처별</h3><table>${grp(o=>o.vendor||'-').map(([k,v])=>`<tr><td>${esc(k)}</td><td class="n">${won(v)}</td></tr>`).join('')}</table>`:''}</div>
   <div class="card"><h2>물품 구매 기록표</h2>${os.length?`<table><tr><th>주문일</th><th>품목 · 결재</th><th class="n">금액</th><th>상태</th></tr>${os.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(o=>`<tr><td>${md(o.date)}</td><td><span class="site s-${o.site}">${SN(o.site)[0]}</span> ${esc(o.name)} ${esc(o.qty||'')}<div class="muted" style="font-size:12.5px">${signLine(o)}</div></td><td class="n">${won(o.price)}</td><td style="font-size:13px">${STAGE[o.stage][0]}</td></tr>`).join('')}</table>`:'<div class="empty">기록이 없어요</div>'}</div>`;
@@ -754,6 +756,7 @@ function testsCard(){
    ${cr?`<div class="alert e" style="margin-bottom:8px">⚠️ 안전 확인이 필요한 결과가 ${cr}개 있어요 — 결과 목록에서 확인해 주세요.</div>`:''}
    <div class="row w" style="gap:8px"><button class="btn grow" data-act="mtSend">📤 회원 · 직원에게 보내기</button><button class="btn ghost grow" data-act="mtHist">🗂️ 결과 ${n}개</button></div>
    <div class="row w" style="gap:8px;margin-top:8px"><button class="btn ghost grow" data-act="mtOpen">🩺 직접 검사하기</button><button class="btn ghost grow" data-act="mtRecv">📥 문자로 받은 결과 넣기</button></div>
+   ${window.MAI?`<button class="btn ghost" style="width:100%;margin-top:8px" data-act="aiSetup">🤖 ${MAI.has()?'AI 연결됨 — 결과 목록에서 AI 해석 · 종합':'AI 연결하기 (무료 키) — 검사 해석 · 종합'}</button>`:''}
    ${wait?`<p class="muted" style="font-size:12.5px;margin-top:6px">보낸 링크 ${wait}개가 아직 쓸 수 있어요 (30일).</p>`:''}</div>`}
 function cleanCard(){
   const mgr=has('admin')||has('mid')||has('buyer');if(!mgr)return '';
@@ -1906,6 +1909,13 @@ document.addEventListener('click',async e=>{
       MScan.open({app:'purchase',color:'#2F5D50',forms:[DUTY_SHEET,'thought','free'],doneMsg:'이 날 기록에 붙였어요',
         onSave:rec=>{const L=DL(ds);putDuty({...L,sheets:[...(L.sheets||[]),{id:rec.id,name:rec.name,date:rec.date,fields:rec.fields,items:rec.items,total:rec.total,band:rec.band,memo:rec.memo,by:myName()}].slice(-30)});render()},
         history:dutyHist(ds)});break}
+    case 'aiSetup':if(window.MAI)MAI.setup({color:'#2F5D50',onChange:()=>render()});break;
+    case 'aiSpend':if(window.MAI)MAI.panel({title:`${repMonth.replace('-','년 ')}월 지출 분석`,color:'#2F5D50',build:()=>{
+      const paidIn=m=>S.orders.filter(o=>(o.date||'').startsWith(m)&&['ship','arrived','done','issue'].includes(o.stage));
+      const line=o=>`${o.date} · ${o.site||'-'} · ${o.vendor||'-'} · ${(o.lines||o.items||[]).map(l=>`${l.name||l.item||''}×${l.qty||1}`).join(', ')||o.title||''} · ${+o.price||0}원`;
+      const cur=paidIn(repMonth);if(!cur.length)return {empty:'이 달에 결제된 주문이 없어요.'};
+      const months=[...new Set(S.orders.map(o=>(o.date||'').slice(0,7)).filter(Boolean))].sort().filter(m=>m<repMonth).slice(-6);
+      return {prompt:`${orgName()}의 물품 구매 · 지출 자료입니다.\n[${repMonth} 결제 ${cur.length}건]\n${cur.slice(0,120).map(line).join('\n')}\n\n[이전 달 합계]\n${months.map(m=>`${m}: ${paidIn(m).reduce((s,o)=>s+(+o.price||0),0)}원 (${paidIn(m).length}건)`).join('\n')||'없음'}\n\n다음을 정리하세요: 1) 이번 달 지출 요약(장소 · 구매처 · 품목 묶음별) 2) 지난달 · 평균 대비 늘거나 준 항목 3) 아낄 수 있는 곳(묶음 구매, 중복, 단가) 4) 다음 달 미리 살 것 · 재고 계획. 금액은 원 단위로 적으세요.`}}});break;
     case 'mtOpen':if(window.MTests)MTests.open(mtOpt());break;
     case 'mtSend':if(window.MTests)MTests.sendSheet(mtOpt());break;
     case 'mtRecv':if(window.MTests)MTests.receive(mtOpt());break;
