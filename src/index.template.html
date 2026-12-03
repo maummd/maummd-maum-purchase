@@ -171,6 +171,7 @@ input:disabled{background:#F2F3F0;color:var(--sub)}
 <script src="lib/maumm-export.js"></script>
 <script src="lib/maumm-ai.js"></script>
 <script src="lib/maumm-board.js"></script>
+<script src="lib/maumm-share.js"></script>
 <script>/*BUNDLE*/</script>
 <script>
 /* ===================== 마음 살림 (물품 구매 · 결재 · 도시락 · 지출) =====================
@@ -685,6 +686,7 @@ function vSettings(){
   const st=SET(),adm=has('admin'),me=S.me||{};
   const dis=adm?'':'disabled';
   return hdr('설정',esc(orgName()))+`
+  <div class="card"><h2>📣 다른 사람에게 소개하기</h2><p class="muted" style="margin:0 0 8px">다른 병원 · 상담소의 행정 담당자에게 앱 주소 · QR · 소개글을 카톡 · 문자 · 메일로 보내요. 내 기록은 담기지 않아요.</p>${window.MShare?MShare.button('purchase','#2F5D50'):''}</div>
   <div class="card"><h2>내 정보</h2><label class="f">이름</label><input data-myname value="${esc(me.name||'')}">
    <label class="f">휴대폰 <small class="muted">관리자 · 결재 담당만 볼 수 있어요</small></label><input data-myphone type="tel" inputmode="tel" value="${esc(me.phone||'')}" placeholder="010-0000-0000">
    <div class="row w" style="margin-top:8px">${roleBadges(me.roles)}</div><p class="muted" style="font-size:13px;margin-top:6px">${esc(AUTH.email||'')} ${ST.mode==='local'?'· 기기 전용 시험 모드':''}</p>
