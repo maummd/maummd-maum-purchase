@@ -158,7 +158,18 @@ input:disabled{background:#F2F3F0;color:var(--sub)}
 .tl{display:grid;gap:0;margin-top:8px}.tl-row{display:grid;grid-template-columns:28px 96px 1fr;align-items:center;gap:6px;padding:11px 4px;border-bottom:1px solid var(--line,#E5E8E4);cursor:pointer}
 .tl-row:last-child{border-bottom:0}.tl-row input{width:20px;height:20px}.tl-t{font-variant-numeric:tabular-nums;font-weight:700;color:var(--sub,#667);font-size:14px}.tl-w{font-size:15.5px}
 .tl-row.now{background:#FFF6DD;border-radius:10px}.tl-row.done .tl-w{text-decoration:line-through;color:var(--sub,#999)}
-</style></head><body>
+</style><style id="fit-css">
+/* 글자 넘침 방지: 작은 화면 · 휴대폰 큰 글씨 설정에서도 버튼 글자가 밖으로 나가지 않게 */
+button,.btn,a.btn,[role=button],.chip,.pill{white-space:normal;overflow-wrap:anywhere;word-break:keep-all;min-width:0;max-width:100%;line-height:1.35}
+input,select,textarea{max-width:100%;min-width:0;box-sizing:border-box}
+input[type=date],input[type=time],input[type=month],input[type=number]{min-width:0}
+label{min-width:0;overflow-wrap:anywhere}
+img,video,canvas{max-width:100%}
+table{max-width:100%}
+td,th{overflow-wrap:anywhere;word-break:keep-all}
+@media (max-width:380px){th,td{padding-left:4px;padding-right:4px}}
+</style>
+</head><body>
 <div class="wrap" id="app"><div class="empty" style="padding-top:40vh">불러오는 중…</div></div>
 <nav id="nav" hidden></nav>
 <div class="toast" id="toast"></div>
