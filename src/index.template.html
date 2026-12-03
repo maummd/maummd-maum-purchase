@@ -796,6 +796,8 @@ const lastUrl=(name,site)=>{const x=S.orders.filter(o=>o.name===name&&o.url).sor
 // 열기: 안드로이드 앱은 쿠팡 · 네이버 앱/브라우저로, 웹은 새 창으로. 새 창이 막히면 누를 수 있는 링크를 보여 줘요.
 function openShop(url){
   url=fixCoupang(url);
+  // 혹시 쿠팡이 검색 화면을 막아도 바로 붙여넣을 수 있게 상품명을 복사해 둬요
+  try{const x=new URL(url);if(/coupang\.com$/.test(x.hostname)&&/search/.test(x.pathname)){const q=x.searchParams.get('q');if(q)copy(q,'상품명 복사됨 · 쿠팡이 막히면 검색창에 붙여넣기')}}catch(e){}
   if(window.AdminAndroid&&AdminAndroid.openUrl){AdminAndroid.openUrl(url);return}
   // 쿠팡 · 네이버는 다른 사이트에서 넘어온 정보(referrer)가 있으면 막기도 해서, 정보를 빼고 새 탭으로 열어요
   if(/coupang\.com|naver\.com/.test(url)){const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';document.body.appendChild(a);a.click();a.remove();return}
