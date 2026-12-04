@@ -550,7 +550,7 @@ function vHome(){
   return hdr('마음 살림',`${esc(orgName())} · ${esc(myName())}${window.MToday?'':` · ${new Date().getMonth()+1}월 ${new Date().getDate()}일`}`)+
   `<div class="row w" style="margin:-4px 0 10px">${roleBadges(rl.filter(r=>r!=='staff'))}</div>`+
   (window.MToday?'<div id="mtoday"></div>':'')+
-  boardBtn()+leaveCard()+
+  boardBtn()+leaveCard()+(()=>{const c=LC(),I=c&&canLunch()?cycInfo(c):null;return I&&I.due?`<button class="card" data-act="sendNext" style="display:block;width:100%;text-align:left;border:2px solid #C47F17"><h2 style="margin:0">📩 오늘 ${cycW(c)}주 식단표 보내는 날</h2><div class="muted" style="margin-top:4px">${md(I.start)}~${md(I.end)} 식단표를 업체에 보내요 — 누르면 바로 보내기</div></button>`:''})()+
   ((has('buyer')||has('final'))?bizCard():'')+
   (q.length?`<div class="card"><h2>내 차례 <span class="bd e">${q.length}</span></h2>${q.map(a=>`<button class="alert ${a.lvl}" style="display:block;width:100%;text-align:left" ${a.act?`data-act="${a.act}"`:`data-go="${a.go}"${a.of?` data-of="${a.of}"`:''}`}>${esc(a.txt)} ›</button>`).join('')}</div>`:'<div class="alert ok">✅ 지금 내 차례인 결재 · 검수 · 결제가 없어요</div>')+
   (has('final')&&by('final').length?`<button class="btn" style="width:100%;margin-bottom:12px;padding:13px" data-act="finalView">👨‍⚕️ 결재하기 (${by('final').length}건)</button>`:'')+
@@ -1210,11 +1210,25 @@ const orderLine=pl=>pl.lines.map((l,i)=>`${i?'+ ':''}${l.name} ${l.qty}개`).joi
 const lunchCost=ds=>{const d=lday(ds);if(d&&d.paid!=null&&d.paid!=='')return +d.paid||0;const p=planDay(ds);return p?p.total:0};
 // 기간: 월요일부터 weeks주
 let lunchStart=null,lunchTab='sheet';
-function lunchPeriod(){const c=LC()||LUNCH_DEFAULT();if(!lunchStart)lunchStart=ymd(weekStart());const s=new Date(lunchStart+'T00:00'),days=[];
+function lunchPeriod(){const c=LC()||LUNCH_DEFAULT();if(!lunchStart)lunchStart=defLunchStart(c);const s=new Date(lunchStart+'T00:00'),days=[];
   return lunchWeeks().flat()}
 // 주마다 보여 줄 날: 월~금은 늘 (안 시키는 날은 X), 토 · 일은 주문 요일로 골랐을 때만
 function weekCols(c){const od=orderDays(c||LC()||LUNCH_DEFAULT());return [1,2,3,4,5,6,0].filter(w=>(w>=1&&w<=5)||od.includes(w))}
-function lunchWeeks(){const c=LC()||LUNCH_DEFAULT();if(!lunchStart)lunchStart=ymd(weekStart());const s=new Date(lunchStart+'T00:00'),cols=weekCols(c),out=[];
+// 🗓️ 식단표 주기: 기준 시작일부터 N주씩 이어져요. 다음 기간 시작 N일 전이 '보내는 날'
+const cycW=c=>+((c||LC()||{}).weeks)||3;
+function cycStart(c,ds){if(!c||!c.anchor)return null;const a=new Date(c.anchor+'T00:00'),d=new Date(ds+'T00:00'),L=7*cycW(c);const k=Math.floor(Math.round((d-a)/864e5)/L);const x=new Date(a);x.setDate(a.getDate()+k*L);return ymd(x)}
+function defLunchStart(c){return (c&&c.anchor)?cycStart(c,today()):ymd(weekStart())}
+function cycInfo(c){if(!c||!c.anchor)return null;const L=7*cycW(c),cur=cycStart(c,today());const nx=new Date(cur+'T00:00');nx.setDate(nx.getDate()+L);const start=ymd(nx),end=ymd(new Date(nx.getTime()+(L-1)*864e5));
+  const sd=new Date(nx);sd.setDate(sd.getDate()-(+c.sendBefore>=0&&c.sendBefore!==''&&c.sendBefore!=null?+c.sendBefore:4));const send=ymd(sd);const done=!!(c.sent&&c.sent.from&&c.sent.from<=start&&c.sent.to>=start);
+  return {cur,start,end,send,time:c.sendTime||'10:00',done,due:!done&&today()>=send}}
+function sendNextSheet(){const c=LC(),I=cycInfo(c);if(!I)return;lunchStart=I.start;lunchTab='sheet';view='lunch';render();scrollTo(0,0);setTimeout(()=>{const b=document.querySelector('[data-act="smsSheet"]');if(b)b.click()},300)}
+function cycCard(c,compact){const I=cycInfo(c);
+  if(compact){if(!I)return'';return `<div class="alert ${I.due?'w':''}" style="margin:6px 0;font-size:13.5px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="grow">📩 다음 식단표 <b>${md(I.start)}~${md(I.end)}</b> · ${I.done?'✅ 보냈어요':`보내는 날 <b>${md(I.send)} ${esc(I.time)}</b>${I.due?' — 지금 보낼 차례예요':''}`}</span>${!I.done?`<button class="btn sm" data-act="sendNext">📩 지금 보내기</button>`:''}</div>`}
+  return `<div class="card"><h2>🗓️ 식단표 보내는 시기</h2><p class="muted" style="margin:0 0 8px">기준 시작일부터 ${cycW(c)}주씩 이어서 주문표를 짜고, 다음 기간이 시작되기 며칠 전에 문자로 보내요. 그날 알림이 오고, 할 일 화면에 [지금 보내기]가 떠요.</p>
+   <div class="two"><div><label class="f">기준 시작일 <small class="muted">월요일 추천</small></label><input type="date" data-cyc="anchor" value="${esc(c.anchor||'')}"></div><div><label class="f">주기</label><select data-lc="weeks">${[1,2,3,4].map(w=>`<option value="${w}" ${cycW(c)===w?'selected':''}>${w}주</option>`).join('')}</select></div></div>
+   <div class="two"><div><label class="f">보내는 날</label><select data-cyc="sendBefore">${[1,2,3,4,5,6,7,10,14].map(n=>`<option value="${n}" ${(+(c.sendBefore??4))===n?'selected':''}>시작 ${n}일 전</option>`).join('')}</select></div><div><label class="f">시각</label><input type="time" data-cyc="sendTime" value="${esc(c.sendTime||'10:00')}"></div></div>
+   ${I?`<div style="margin-top:10px;font-size:14px">• 지금 기간 <b>${md(I.cur)}~${md(ymd(new Date(new Date(I.start+'T00:00').getTime()-864e5)))}</b><br>• 다음 기간 <b>${md(I.start)}~${md(I.end)}</b> → <b>${md(I.send)} ${esc(I.time)}</b>에 보내요 ${I.done?'<span class="bd ok">보냄</span>':I.due?'<span class="bd e">보낼 차례</span>':''}</div>${!I.done?`<button class="btn" data-act="sendNext" style="width:100%;margin-top:8px">📩 다음 ${cycW(c)}주 식단표 지금 보내기</button>`:''}`:'<p class="muted" style="margin:8px 0 0">기준 시작일을 넣으면 기간과 보내는 날이 자동으로 정해져요.</p>'}</div>`}
+function lunchWeeks(){const c=LC()||LUNCH_DEFAULT();if(!lunchStart)lunchStart=defLunchStart(c);const s=new Date(lunchStart+'T00:00'),cols=weekCols(c),out=[];
   for(let w=0;w<(+c.weeks||3);w++)out.push(cols.map(d=>{const x=new Date(s);x.setDate(s.getDate()+w*7+(d+6)%7);return ymd(x)}));return out}
 const LST={plan:['계획','w'],ordered:['주문함','ok'],received:['받음','ok']};
 function lunchErrCard(){if(!LUNCH_ERR||ST.mode==='local')return '';const perm=/permission/.test(LUNCH_ERR);
@@ -1242,6 +1256,7 @@ function vLunch(){
    <p class="muted">총 ${todayPl.count}개 · ${won(todayPl.total)}${todayPl.center.length?' · 센터 준비: '+todayPl.center.map(([k,w])=>`${esc(k)} ${w.length}`).join(', '):''} · 변경은 ${esc(c.deadline)} 전에 연락</p>
    <div class="row w" style="margin-top:8px"><button class="btn sm" data-lday="${t}">인원 · 메뉴 확인</button><button class="btn sm" data-latt="${t}" style="background:#12A36B">📷 출석부로 인원 맞추기</button><button class="btn sm ghost" data-lmsg="${t}">주문 문자</button><button class="btn sm ghost" data-lserve="${t}">배식표</button></div></div>`:''}
   <div class="lt-period"><button class="lt-nav" data-lnav="-1" aria-label="이전 기간">‹</button><div class="grow"><b>${md(first)} ~ ${md(last)}</b><span>${+c.weeks||3}주 · 주문 ${n}일 · ${won(cost)}</span></div><button class="lt-nav" data-lnav="1" aria-label="다음 기간">›</button></div>
+  ${canLunch()?cycCard(c,true):''}
   ${canLunch()?`<div class="lt-days"><span class="lt-dl">주문 요일 <small style="font-weight:500;color:#8A938E">누르면 켜고 꺼요</small></span>${[1,2,3,4,5,6,0].map(w=>`<button class="lt-day ${od.includes(w)?'on':''} ${w===6?'sat':w===0?'sun':''}" data-auday="${w}" aria-pressed="${od.includes(w)}">${DOWK[w]}</button>`).join('')}</div>`:''}
   ${canLunch()?`<div class="lt-days" style="flex-wrap:wrap"><span class="lt-dl">📌 요일 고정 메뉴 <small style="font-weight:500;color:#8A938E">누르면 바꿔요</small></span>${od.map(w=>{const r=(c.dayFix||{})[w];return `<button class="lt-day ${r?'on':''}" data-fixday="${w}" style="width:auto;padding:0 10px">${DOWK[w]}${r?` · ${esc(r.kw==='도련님'?'🍱 도련님':r.kw)}`:''}</button>`}).join('')}${Object.keys(c.dayFix||{}).length?`<button class="btn sm" data-act="fixApply" style="margin-left:4px">📌 규칙대로 메뉴 바꾸기</button>`:''}</div>`:''}
   ${sheetGrid(c,weeks,t)}
@@ -1250,7 +1265,7 @@ function vLunch(){
   <details class="card lt-more"><summary>날짜별 자세히 (비용 · 상태)</summary>${weeks.map(w=>`<h3 class="lt-wk">${md(w[0])} 주</h3>${w.map(ds=>{const d=lday(ds),pl=planDay(ds),st=d&&d.status||'plan';
     return `<button class="lrow" data-lday="${ds}"><span class="ldate ${ds===t?'today':''}">${md(ds)}</span><span class="grow" style="text-align:left">${pl?`<b>${esc(orderLine(pl))}</b><span class="muted" style="display:block;font-size:13.5px">${pl.count}개 · ${won(lunchCost(ds))}</span>`:`<span class="muted">${d&&d.off?'X '+esc(d.note&&d.note!=='주문 안 함'?d.note:''):'주문 없음'}</span>`}</span>${pl?`<span class="bd ${LST[st][1]}">${LST[st][0]}</span>`:''}</button>`}).join('')}`).join('')}</details>
   ${c.menus.some(m=>!+m.price)?'<p class="muted" style="margin:0 4px 12px;font-size:13.5px">💡 메뉴 가격을 넣으면 비용이 계산돼요 (⚙️ 설정 → 메뉴 · 가격).</p>':''}`:''}
-  ${lunchTab==='sms'?ruleCard(c)+lunchStoreCard(c):''}
+  ${lunchTab==='sms'?cycCard(c)+ruleCard(c)+lunchStoreCard(c):''}
   ${lunchTab==='auto'?autoCard(c):''}
   ${lunchTab==='import'?`<div class="card"><h2>📥 기존 주문표 불러오기</h2><p class="muted">예전 주문표를 올리면 날짜별 메뉴 · 수량 · X(휴일)를 읽어 넣어요. <b>PDF · 워드(docx) · 엑셀(xlsx) · 한글(HWPX) · 사진</b> 모두 돼요. 사진은 글자 인식 뒤 확인 · 고치기 단계가 있어요. 한글 .hwp는 한글에서 PDF로 저장해 올려 주세요.</p><label class="btn" style="margin-top:8px;display:inline-block">파일 고르기<input type="file" id="sheetIn" accept=".pdf,.docx,.xlsx,.hwpx,.hwp,.csv,image/*" hidden></label></div>`:''}
   ${lunchTab==='set'?lunchSettings(c):''}`;
@@ -1707,6 +1722,7 @@ function buildReminders(){
   const push=(id,t,title,body)=>{if(t>now+30000)out.push({id,at:t,title,body})};
   S.surveys.filter(s=>s.open&&s.due).forEach(s=>{if(!S.requests.some(r=>r.surveyId===s.id&&r.by===AUTH.uid))push('sv-'+s.id,at(ymd(addDays(new Date(s.due+'T00:00'),-1)),N.time),`📝 내일 마감: ${s.title}`,'필요한 물품이 있으면 수요를 내 주세요')});
   if(!isMgr())return out.sort((a,b)=>a.at-b.at);
+  {const c=LC(),I=c&&canLunch()?cycInfo(c):null;if(I&&!I.done)push('ls-'+I.start,at(I.send,I.time),`📩 오늘 ${cycW(c)}주 식단표 보내는 날`,`${md(I.start)}~${md(I.end)} 식단표를 업체에 문자로 보내 주세요 (도시락 → 📩 지금 보내기)`)}
   for(let k=0;k<3;k++){const ds=dutyDate(addDays(new Date(),k*7)),L=DL(ds);if(L.who&&L.who!==myName())continue;const c=dutyCash(ds),prev=ymd(addDays(new Date(ds+'T00:00'),-1)),C=DC();
     if(!L.cash)push('dc-'+ds,at(prev,N.time),`💵 내일 당직 지원금 현금 준비`,`은행에서 ${wonC(c.total)}${c.bills?` (${c.bills})`:''} 바꿔 두세요 · ${c.n}명 × ${wonC(c.per)}`);
     const first=(C.schedule[0]||{}).t||'09:30';const m=String(first).match(/(\d{1,2}):(\d{2})/);const hm=m?`${String(Math.max(0,+m[1]-1)).padStart(2,'0')}:${m[2]}`:'08:30';
@@ -2073,6 +2089,7 @@ document.addEventListener('click',async e=>{
     case 'leave':if(!confirmLeave()){break}if(UNSUB)UNSUB();UNSUB=null;ORG=null;ready=false;S={me:null,org:null,members:[],requests:[],orders:[],surveys:[],lunch:[]};await ST.leaveOrg();view='setup';render();break;
     case 'joinOrg':{const nm=$('#jName').value.trim(),cd=$('#jCode').value.trim();if(!nm||!cd){toast('이름과 참여 코드를 넣어 주세요');return}t.disabled=true;try{ORG=await ST.joinOrg(cd,nm);listenOrg()}catch(err){t.disabled=false;toast(errMsg(err))}break}
     case 'fixApply':fixApply();break;
+    case 'sendNext':sendNextSheet();break;
     case 'hsdFetch':hsdFetch(true);break;
     case 'dutyAuto':{$('#modal').innerHTML='';const n=dutyAuto(false);toast(n?`✨ ${n}일에 당직자를 넣었어요`:'빈 당직 날이 없어요');render();break}
     case 'dutyAutoAll':if(!confirm('오늘 이후 당직자를 다시 고르게 배정할까요? (지원금을 이미 준비 · 지급한 날은 그대로)'))break;{const n=dutyAuto(true);toast(`🔄 ${n}일을 다시 배정했어요`);render();break}
@@ -2130,6 +2147,7 @@ document.addEventListener('change',e=>{
   if(el.id==='repMonth'){repMonth=el.value;render();return}
   if(el.id==='expFrom'||el.id==='expTo'){if(el.id==='expFrom')expFrom=el.value;else expTo=el.value;if(expFrom>expTo){const t=expFrom;expFrom=expTo;expTo=t}const y=scrollY;render();scrollTo(0,y);return}
   if(el.id==='auOver'&&autoPlan){autoPreview(autoPlan.title,autoPlan.days);return}
+  if(el.dataset&&el.dataset.cyc){const c=LC();if(!c)return;const k=el.dataset.cyc;c[k]=k==='sendBefore'?+el.value:el.value;if(k==='anchor')lunchStart=null;save();render();toast(k==='anchor'?'🗓️ 기준 시작일을 정했어요 — 주문표 기간이 여기에 맞춰져요':'저장했어요');return}
   if(el.dataset&&el.dataset.dayfix!==undefined){const c=LC();if(!c)return;const w=el.dataset.dayfix;let v=el.value;if(v==='__own'){v=(prompt('이 요일에 고정할 메뉴 이름에 들어가는 말 (쉼표로 여러 개)',((c.dayFix||{})[w]||{}).kw||'')||'').trim();if(!v){render();return}}
     c.dayFix={...(c.dayFix||{})};if(v)c.dayFix[w]={kw:v};else delete c.dayFix[w];save();render();toast(v?`📌 ${DOWK[w]}요일은 ${v} 메뉴로 추천해요`:`${DOWK[w]}요일 고정을 풀었어요`);return}
   if(el.id==='auPast'&&autoPlan){try{localStorage.setItem('mp-au-past',el.checked?'1':'0')}catch(e){}autoPreview(autoPlan.title,autoPlan.days);return}
