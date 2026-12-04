@@ -1098,7 +1098,7 @@ function resolveItem(name){const c=LC(),n=nz(name);if(!n)return {skip:true,name:
   return {store:true,name,unknown:true}}
 const priceOf=name=>{const m=(LC().menus||[]).find(x=>nz(x.name)===nz(name));return m?(+m.price||0):0};
 // 호불호: 싫어하는 메뉴가 메인이면 좋아하는 메뉴(가게 메뉴 중 이름에 그 낱말이 든 것)로 바꿔요
-const LP=()=>{const c=LC();if(!c)return {};if(!LP._c||LP._t!==c.prefsText){LP._c=parsePrefs(c.prefsText);LP._t=c.prefsText}return LP._c};
+const LP=()=>{const c=LC();if(!c)return {};const k=(c.prefsText||'')+'|'+JSON.stringify(c.prefMap||{});if(!LP._c||LP._t!==k){LP._c=parsePrefs(c.prefsText);LP._t=k}return LP._c};
 const KW_SYN={'매운':/불닭|매콤|매운|고추|칠리|땡초|핫|제육|떡볶이|불맛/,'고기':/고기|소보로|제육|불고기|불백|돈가스|돈까스|돈까|삼겹|갈비|치킨|닭|소고기|함박|스팸|햄/,'돼지':/돼지|제육|돈가스|돈까스|삼겹|목살|스팸|햄/,'돼지고기':/돼지|제육|돈가스|돈까스|삼겹|목살/,'닭':/닭|치킨|순살/,'닭고기':/닭|치킨|순살/,'소고기':/소고기|불고기|불백|우삼겹|규동/,
   '해산물':/새우|오징어|생선|고등어|연어|꼬막|해물|낙지|쭈꾸미|주꾸미|어묵|참치|명란|게맛살/,'생선':/생선|고등어|연어|삼치|가자미|동태|명태|코다리/,'튀김':/튀김|가스|까스|치킨|가라아게|크림|탕수/,'마요':/마요/,'김치':/김치/,'계란':/계란|달걀|에그|오믈렛/,'달걀':/계란|달걀|에그|오믈렛/,'우유':/크림|치즈|우유/,'치즈':/치즈/,'밀가루':/면|빵|가스|까스|튀김|우동|파스타/,'면':/면|우동|국수|파스타|라면/,'국물':/국|탕|찌개|우동/};
 const kwHit=(menu,kw)=>{const a=nz(menu),k=nz(kw);if(!k)return false;if(a.includes(k)||kindOf(menu)===kw)return true;const sy=KW_SYN[kw.replace(/\s+/g,'')];return !!(sy&&sy.test(String(menu||'')))};
@@ -1490,7 +1490,12 @@ const kindOf=m=>{const n=nz(m);const k=MENU_KIND.find(([w])=>n.includes(nz(w)));
 //  홍길동 좋아요: 스팸, 돈가스 / 홍길동 싫어요: 카레 / 홍길동: 카레 싫어함, 스팸 좋아함 / 홍길동 - 카레X 매운것X 돈가스O
 const PREF_NEG=/싫어요|싫어함|싫음|싫어|불호|못\s*먹|안\s*먹|못먹|안먹|알레르기|알러지|빼\s*주|빼기|제외|[xX✗✕❌]$/;
 const PREF_POS=/좋아요|좋아함|좋음|좋아|선호|최애|잘\s*먹|[oO⭕]$/;
-function parsePrefs(text){const P={},names=((LC()||{}).members||[]).map(m=>m.name).sort((a,b)=>b.length-a.length);
+// 회원별 체크(c.prefMap)와 글로 적은 호불호(prefsText)를 합쳐요
+function parsePrefs(text){const P=parsePrefsText(text),M=((LC()||{}).prefMap)||{};
+  Object.entries(M).forEach(([who,q])=>{if(!q)return;const p=P[who]=P[who]||{like:[],dislike:[]};
+    (q.like||[]).forEach(k=>{if(!p.like.includes(k))p.like.push(k)});(q.dislike||[]).forEach(k=>{if(!p.dislike.includes(k))p.dislike.push(k)});
+    if((q.swap||[]).length)p.swap=[...(p.swap||[]),...q.swap]});return P}
+function parsePrefsText(text){const P={},names=((LC()||{}).members||[]).map(m=>m.name).sort((a,b)=>b.length-a.length);
   String(text||'').split('\n').forEach(line=>{let l=line.trim();if(!l||/^[#※]/.test(l))return;
     let who=names.find(n=>l.replace(/\s+/g,'').startsWith(n));let rest;
     if(who){let k=0,c=0;while(c<who.length&&k<l.length){if(!/\s/.test(l[k]))c++;k++}rest=l.slice(k).replace(/^\s*(님|씨)?\s*[:：\-–]?\s*/,'')}
@@ -1676,11 +1681,33 @@ function setPrefsFor(c,name,like,dis,oldName){const drop=new Set([name,oldName].
   const owner=l=>{const t=l.replace(/\s+/g,'');const o=others.find(n=>t.startsWith(n));if(o)return o;return [...drop].find(n=>t.startsWith(n))||null};
   const lines=String(c.prefsText||'').split('\n').filter(l=>l.trim()&&!drop.has(owner(l)));
   if(like.length)lines.push(`${name} 좋아요: ${like.join(', ')}`);if(dis.length)lines.push(`${name} 싫어요: ${dis.join(', ')}`);c.prefsText=lines.join('\n')}
+// 회원 한 명의 호불호 체크 시트: 누를 때마다 없음 → 👍 → 👎 → 없음
+function memberPrefSheet(name){const c=LC();const M=(c.prefMap||{})[name]||{like:[],dislike:[],swap:[]},T=parsePrefsText(c.prefsText)[name]||{like:[],dislike:[]};
+  const kinds=[...new Set(MENU_KIND.map(k=>k[1]))].concat(['매운 것','생선','소시지']);
+  const ls=lastSeenMap(),menus=[...new Set(candMenus(c).sort((a,b)=>String(ls[nz(b)]||'').localeCompare(String(ls[nz(a)]||''))))].slice(0,24);
+  const st=k=>M.like.includes(k)?'like':M.dislike.includes(k)?'dis':'';
+  const chip=k=>{const v=st(k);return `<button class="chip" data-mpk="${esc(name)}|${esc(k)}" style="${v==='like'?'background:#E3F4EA;border-color:#2F8A57;color:#1E6B40':v==='dis'?'background:#FCE8E6;border-color:#C9473B;color:#A3352B':''}">${v==='like'?'👍 ':v==='dis'?'👎 ':''}${esc(k)}</button>`};
+  const opts=[...new Set([...kinds,...menus])];
+  modal(`<h3>👤 ${esc(name)} 님 호불호</h3><p class="muted" style="margin:0 0 8px">누를 때마다 <b>👍 좋아요 → 👎 싫어요 → 없음</b>. 싫어하는 메뉴가 나오는 날엔 좋아하는 메뉴로 자동으로 바꿔 주문해요.</p>
+   ${T.like.length||T.dislike.length?`<p class="muted" style="font-size:12.5px">글로 적은 것: ${T.like.length?'👍 '+esc(T.like.join(', ')):''} ${T.dislike.length?'👎 '+esc(T.dislike.join(', ')):''}</p>`:''}
+   <label class="f">종류</label><div class="row w" style="gap:6px">${kinds.map(chip).join('')}</div>
+   <label class="f" style="margin-top:10px">자주 시키는 메뉴</label><div class="row w" style="gap:6px">${menus.map(chip).join('')||'<span class="muted">메뉴가 없어요</span>'}</div>
+   <label class="f" style="margin-top:12px">🔁 이 메뉴인 날엔 바꿔 주문 <small class="muted">예: 스팸마요 → 비빔밥</small></label>
+   ${(M.swap||[]).map(([a,b],i)=>`<div class="row" style="gap:6px;padding:4px 0"><span class="grow">${esc(a)} → <b>${esc(b)}</b></span><button class="btn sm ghost" data-mpdel="${esc(name)}|${i}">빼기</button></div>`).join('')}
+   <div class="row" style="gap:6px"><select id="mpA" class="grow">${opts.map(o=>`<option>${esc(o)}</option>`).join('')}</select><span>→</span><select id="mpB" class="grow">${c.menus.filter(m=>!NOT_MENU.test(m.name)).map(m=>`<option>${esc(m.name)}</option>`).join('')}</select><button class="btn sm" data-mpswap="${esc(name)}">넣기</button></div>
+   <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn" data-act="closeModal">다 됐어요</button></div>`)}
+function mpSave(name,M){const c=LC();c.prefMap={...(c.prefMap||{}),[name]:M};if(!M.like.length&&!M.dislike.length&&!(M.swap||[]).length)delete c.prefMap[name];refreshFuture();save()}
 function prefsCard(c){const P=parsePrefs(c.prefsText),od=orderDays(c);
   return `<div class="card"><h2>❤️ 회원 호불호 · 추천 설정</h2>
+   <p class="muted" style="margin:0">‘도시락 현황’의 x(못 먹음)는 자동으로 반영돼요. 싫어하는 메뉴가 나오는 날엔 그 회원 도시락을 좋아하는 메뉴로 자동으로 바꿔요.</p>
+   <div style="background:var(--soft,#F3F6F4);border-radius:12px;padding:10px;margin:8px 0"><b>👤 회원별로 체크하기</b> <small class="muted">이름을 누르고 메뉴를 👍 / 👎 로 눌러요</small>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px;margin-top:8px">${c.members.filter(m=>m.active!==false).map(m=>{const q=P[m.name]||{like:[],dislike:[]};const nl=q.like.length,nd=q.dislike.length,ns=(q.swap||[]).length;
+      return `<button class="btn ghost" data-mpref="${esc(m.name)}" style="display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;padding:8px 10px;min-height:56px;text-align:left;background:#fff;border:1px solid var(--line);white-space:normal"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%">${esc(m.name)}</b><small class="muted" style="font-size:12px;white-space:nowrap">${nl||nd||ns?`${nl?'👍'+nl+' ':''}${nd?'👎'+nd+' ':''}${ns?'🔁'+ns:''}`:'아직 없음'}</small></button>`}).join('')||'<span class="muted">회원 명단을 먼저 넣어 주세요</span>'}</div></div>
+   <details><summary style="cursor:pointer;margin:6px 0">✏️ 글로 적기 (한꺼번에 적을 때)</summary>
    <p class="muted">‘도시락 현황’의 x(못 먹음)는 자동으로 반영돼요. 그 밖에 좋아하는 것 · 싫어하는 것을 적어 주세요. 한 줄에 한 사람, 편한 방식으로 적어도 돼요:<br><b>이름 좋아요: 스팸, 돈가스</b> · <b>이름 싫어요: 카레</b> · <b>이름: 카레 싫어함, 치킨 좋아함</b> · <b>이름 매운것X 제육X</b><br>‘매운 · 고기 · 해산물 · 생선 · 튀김 · 면’처럼 묶음 말도 알아들어요.</p>
    <p class="muted" style="font-size:13.5px;margin-top:4px">💡 싫어하는 메뉴가 나오는 날엔 그 회원 도시락을 <b>좋아하는 메뉴로 자동으로 바꿔요</b> (좋아요에 적은 낱말이 든 가게 메뉴 중 첫 번째). 적고 칸 밖을 누르면 바로 저장 · 반영돼요.</p>
    <textarea id="lcPrefs" style="min-height:140px;font-size:14px" placeholder="회원A 좋아요: 스팸, 치킨마요&#10;회원B 싫어요: 카레&#10;회원C: 스팸마요 → 비빔밥 (그 메뉴인 날엔 바꿔 주문)">${esc(c.prefsText||'')}</textarea>
+   </details>
    <div id="prefLive">${prefPreview(c.prefsText)}</div>
    <p class="muted" style="font-size:13px;margin-top:8px">주문 요일은 📋 주문표 탭 맨 위에서 바꿔요: ${orderDays(c).map(w=>DOWK[w]).join(' · ')}</p>
    <label class="f">💰 가격대 <small class="muted">이 범위 안의 메뉴만 추천해요 (비우면 제한 없음)</small></label>
@@ -2006,6 +2033,12 @@ document.addEventListener('click',async e=>{
   if(d.hsdadd){const [n,pr]=d.hsdadd.split('|');const c=LC();if((c.menus||[]).some(m=>nz(m.name)===nz(n)))return;c.menus.push({name:n,price:+pr||0});save();render();toast(`➕ ${n} ${won(+pr||0)}을 메뉴에 넣었어요`);return}
   if(d.fixday!==undefined){fixDaySheet(+d.fixday);return}
   if(d.hcat!==undefined){const c=LC(),k=d.hcat,cur=[...hsdCats(c)];c.hsdCats=cur.includes(k)?cur.filter(x=>x!==k):[...cur,k];save();render();toast(c.hsdCats.includes(k)?`${k} 메뉴도 넣어요 — [지금 자동으로 넣기]`:`${k}는 새로 넣지 않아요 (이미 있는 메뉴는 그대로)`);return}
+  if(d.mpref!==undefined){memberPrefSheet(d.mpref);return}
+  if(d.mpk!==undefined){const [n,k]=d.mpk.split('|'),c=LC(),M={like:[],dislike:[],swap:[],...((c.prefMap||{})[n]||{})};M.like=[...M.like];M.dislike=[...M.dislike];
+    if(M.like.includes(k)){M.like=M.like.filter(x=>x!==k);M.dislike.push(k)}else if(M.dislike.includes(k))M.dislike=M.dislike.filter(x=>x!==k);else M.like.push(k);
+    mpSave(n,M);render();memberPrefSheet(n);return}
+  if(d.mpswap!==undefined){const n=d.mpswap,c=LC(),M={like:[],dislike:[],swap:[],...((c.prefMap||{})[n]||{})},a=$('#mpA').value,b=$('#mpB').value;if(!a||!b||nz(a)===nz(b))return;M.swap=[...(M.swap||[]).filter(x=>x[0]!==a),[a,b]];mpSave(n,M);render();memberPrefSheet(n);toast(`🔁 ${a}인 날엔 ${n} 님은 ${b}`);return}
+  if(d.mpdel!==undefined){const [n,i]=d.mpdel.split('|'),c=LC(),M={like:[],dislike:[],swap:[],...((c.prefMap||{})[n]||{})};M.swap=(M.swap||[]).filter((x,j)=>j!==+i);mpSave(n,M);render();memberPrefSheet(n);return}
   if(d.prange!==undefined){const [a,b]=d.prange.split('|');$('#lcPmin').value=+a||'';$('#lcBudget').value=+b||'';toast('가격대를 골랐어요 — 아래 [저장]을 눌러 주세요');return}
   if(d.fixrare!==undefined){const c=LC(),w=d.fixrare,r={...((c.dayFix||{})[w]||{})};if(!r.kw)return;r.rare=($('#fixRare').value||'').trim();r.rareDays=+$('#fixRareDays').value||45;if(!r.rare){delete r.rare;delete r.rareDays}c.dayFix={...(c.dayFix||{}),[w]:r};save();$('#modal').innerHTML='';render();toast(r.rare?`📌 ${DOWK[w]}요일에 ${r.rare}를 ${r.rareDays}일에 한 번쯤 넣어요`:'가끔 메뉴를 뺐어요');return}
   if(d.fixset!==undefined){const [w,k0]=d.fixset.split('|');let k=k0;if(k==='__own'){k=($('#fixOwn').value||'').trim();if(!k){toast('메뉴 이름에 들어가는 말을 적어 주세요');return}}
