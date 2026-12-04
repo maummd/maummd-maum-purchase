@@ -1160,12 +1160,30 @@ function hsdParse(text){const L=String(text||'').split(/\n+/).map(x=>x.trim()).f
     if(items.length&&(!best||items.length>best.items.length))best={mon:+m[1],items}});
   if(!best)return null;const now=new Date();let y=now.getFullYear();if(best.mon===1&&now.getMonth()===11)y++;if(best.mon===12&&now.getMonth()===0)y--;
   const mo=`${y}-${String(best.mon).padStart(2,'0')}`;return {month:mo,items:best.items.map(x=>({...x,month:mo}))}}
+// 한솥 전체 메뉴(이름 · 가격 · 분류) 읽기
+const HSD_CATS=/^(신메뉴|\d{1,2}\s*월\s*신메뉴|스페셜|프리미엄|사각도시락|보울도시락|도련님|치킨마요|덮밥|볶음밥|비빔밥|카레|정식|단품|실속반찬|단품\s*\/\s*실속반찬|스낵|스낵\s*\/\s*치킨\s*\/\s*디저트|사이드|음료|도시락|세트|.{1,8}\s*시리즈)$/;
+function hsdParseAll(text){const L=String(text||'').split(/\n+/).map(x=>x.trim()).filter(Boolean),out=[],seen=new Set();let cat='';
+  for(let i=0;i<L.length;i++){const a=L[i],b=L[i+1]||'';if(HSD_CATS.test(a)&&!/원$/.test(b)){cat=a;continue}if(/^NEW$/i.test(a))continue;
+    const pm=b.match(/^([\d,]{4,7})\s*원$/);if(pm&&a.length>=2&&a.length<=40&&!/원$/.test(a)&&!/^[\d,]+$/.test(a)){const k=nz(a);if(!seen.has(k)){seen.add(k);out.push({name:a,price:+pm[1].replace(/,/g,''),cat})}i++}}
+  return out}
+// 읽은 글로 신메뉴 · 전체 메뉴 · 가격을 한 번에 반영 (앱 자동 · 붙여넣기 공용)
+function hsdApply(t,manual){const r=hsdParse(t),all=hsdParseAll(t),c=LC();if(!c)return;const msg=[];
+  if(r&&r.items.length){const old=c.hsdAuto||{};if(!(old.month===r.month&&JSON.stringify(old.items)===JSON.stringify(r.items))){c.hsdAuto={month:r.month,items:r.items,at:new Date().toISOString()};msg.push(`🆕 ${+r.month.slice(5)}월 신메뉴 ${r.items.length}개`)}}
+  if(all.length>=5){let pc=0;(c.menus||[]).forEach(m=>{const h=all.find(x=>nz(x.name)===nz(m.name));if(h&&+h.price&&+m.price!==+h.price){m.price=+h.price;pc++}});
+    const have=new Set((c.menus||[]).map(m=>nz(m.name))),fresh=all.filter(x=>!have.has(nz(x.name)));c.hsdCatalog={at:new Date().toISOString(),items:all};
+    if(pc)msg.push(`가격 ${pc}개 바뀜`);msg.push(`한솥 전체 메뉴 ${all.length}개 확인${fresh.length?` · 우리 목록에 없는 메뉴 ${fresh.length}개`:''}`)}
+  if(!msg.length){if(manual)toast(r||all.length?'✓ 바뀐 게 없어요':'메뉴를 읽지 못했어요 — 한솥 메뉴 화면 글 전체를 복사했는지 확인해 주세요');return}
+  save();render();toast('🍱 한솥 반영: '+msg.join(' · '))}
 const hsdAll=()=>{const a=((LC()||{}).hsdAuto||{}).items||[],seen=new Set(a.map(m=>nz(m.name)));return [...a,...HSD_NEW_SUGGEST.filter(m=>!seen.has(nz(m.name)))]};
 let hsdBusy=false,hsdTried=false;
+function hsdSyncCard(c){const cat=(c.hsdCatalog||{}).items||[],have=new Set((c.menus||[]).map(m=>nz(m.name))),fresh=cat.filter(x=>!have.has(nz(x.name))),app=!!(window.AdminAndroid&&AdminAndroid.fetchHsd);
+  const groups=[...new Set(fresh.map(x=>x.cat||'기타'))];
+  return `<div class="card"><h2>🔗 한솥 메뉴 자동 반영</h2><p class="muted" style="margin:0 0 8px">${app?'안드로이드 앱이 달마다 한솥 홈페이지를 직접 읽어 <b>신메뉴 · 가격</b>을 반영해요.':'아이폰 · PC에서는 한솥 메뉴 화면 글을 복사해 붙여 넣으면 똑같이 반영돼요.'}${c.hsdCatalog?` 마지막 확인 ${esc(md(c.hsdCatalog.at.slice(0,10)))} · 메뉴 ${cat.length}개`:''}</p>
+   ${app?`<button class="btn" data-act="hsdFetch" style="width:100%">🔄 지금 한솥에서 가져오기</button>`:''}
+   <details style="margin-top:8px" ${app?'':'open'}><summary style="cursor:pointer">📋 붙여넣기로 반영하기</summary><ol class="muted" style="font-size:13px;margin:6px 0;padding-left:18px"><li><button class="btn sm ghost" data-act="hsdOpen">한솥 메뉴 화면 열기</button></li><li>화면을 길게 눌러 <b>전체 선택 → 복사</b></li><li>아래 칸에 붙여 넣고 [반영]</li></ol><textarea id="hsdPaste" style="min-height:80px" placeholder="여기에 붙여 넣기"></textarea><button class="btn sm" data-act="hsdPaste" style="margin-top:6px">반영</button></details>
+   ${fresh.length?`<details style="margin-top:8px"><summary style="cursor:pointer">우리 목록에 없는 한솥 메뉴 ${fresh.length}개 — 눌러서 추가</summary>${groups.map(g=>`<p class="muted" style="margin:8px 0 4px;font-size:12.5px">${esc(g)}</p><div class="row w" style="gap:6px">${fresh.filter(x=>(x.cat||'기타')===g).map(x=>`<button class="chip" data-hsdadd="${esc(x.name)}|${x.price}">＋ ${esc(x.name)} ${won(x.price)}</button>`).join('')}</div>`).join('')}</details>`:''}</div>`}
 function hsdFetch(manual){if(!(window.AdminAndroid&&AdminAndroid.fetchHsd)){if(manual)openShop(HSD_MENU_URL);return}if(hsdBusy)return;hsdBusy=true;if(manual)toast('🔄 한솥 홈페이지에서 신메뉴를 읽는 중… (5~20초)');
-  window.onHsdText=t=>{hsdBusy=false;const r=hsdParse(t);if(!r||!r.items.length){if(manual)toast('신메뉴를 읽지 못했어요 — 🔎 홈페이지에서 보고 직접 추가해 주세요');return}
-    const c=LC();if(!c)return;const old=(c.hsdAuto||{});if(old.month===r.month&&JSON.stringify(old.items)===JSON.stringify(r.items)){if(manual)toast(`✓ ${+r.month.slice(5)}월 신메뉴 그대로예요`);return}
-    c.hsdAuto={month:r.month,items:r.items,at:new Date().toISOString()};save();render();toast(`🆕 한솥 ${+r.month.slice(5)}월 신메뉴 ${r.items.length}개를 가져왔어요`)};
+  window.onHsdText=t=>{hsdBusy=false;if(!t){if(manual)toast('한솥 홈페이지를 열지 못했어요 — 인터넷을 확인해 주세요');return}hsdApply(t,manual)};
   try{AdminAndroid.fetchHsd(HSD_MENU_URL)}catch(e){hsdBusy=false}}
 let sgSel=null;
 let sgDraft=null; // 저장 전 고친 내용 {ds,menu,off,adj,newPick}
@@ -1209,7 +1227,7 @@ function newMenuCard(c){const nm=newMenus(),have=new Set(nm.map(m=>nz(m.name))),
 const orderLine=pl=>pl.lines.map((l,i)=>`${i?'+ ':''}${l.name} ${l.qty}개`).join(' ');
 const lunchCost=ds=>{const d=lday(ds);if(d&&d.paid!=null&&d.paid!=='')return +d.paid||0;const p=planDay(ds);return p?p.total:0};
 // 기간: 월요일부터 weeks주
-let lunchStart=null,lunchTab='sheet';
+let lunchStart=null,lunchTab='sheet',lunchMonth=null,lunchView=(()=>{try{return localStorage.getItem('mp-lview')||'cycle'}catch(e){return 'cycle'}})();
 function lunchPeriod(){const c=LC()||LUNCH_DEFAULT();if(!lunchStart)lunchStart=defLunchStart(c);const s=new Date(lunchStart+'T00:00'),days=[];
   return lunchWeeks().flat()}
 // 주마다 보여 줄 날: 월~금은 늘 (안 시키는 날은 X), 토 · 일은 주문 요일로 골랐을 때만
@@ -1221,15 +1239,28 @@ function defLunchStart(c){return (c&&c.anchor)?cycStart(c,today()):ymd(weekStart
 function cycInfo(c){if(!c||!c.anchor)return null;const L=7*cycW(c),cur=cycStart(c,today());const nx=new Date(cur+'T00:00');nx.setDate(nx.getDate()+L);const start=ymd(nx),end=ymd(new Date(nx.getTime()+(L-1)*864e5));
   const sd=new Date(nx);sd.setDate(sd.getDate()-(+c.sendBefore>=0&&c.sendBefore!==''&&c.sendBefore!=null?+c.sendBefore:4));const send=ymd(sd);const done=!!(c.sent&&c.sent.from&&c.sent.from<=start&&c.sent.to>=start);
   return {cur,start,end,send,time:c.sendTime||'10:00',done,due:!done&&today()>=send}}
-function sendNextSheet(){const c=LC(),I=cycInfo(c);if(!I)return;lunchStart=I.start;lunchTab='sheet';view='lunch';render();scrollTo(0,0);setTimeout(()=>{const b=document.querySelector('[data-act="smsSheet"]');if(b)b.click()},300)}
+// 📤 보내기 · 공유: 한 화면에서 고르기
+function shareSheet(){const c=LC(),days=lunchPeriod(),ch=sheetChanges(),I=cycInfo(c),od=orderDays(c),n=days.filter(ds=>{const d=lday(ds);return od.includes(new Date(ds+'T00:00').getDay())&&d&&d.menu&&!d.off}).length;
+  const opt=(act,ic,t,sub,dis)=>`<button class="btn ${dis?'ghost':''}" data-act="${act}" ${dis?'disabled':''} style="display:flex;gap:12px;align-items:center;text-align:left;width:100%;min-height:64px;margin-bottom:8px;${dis?'':'background:#fff;color:#1B2623;border:1.5px solid #D5DED9;box-shadow:none'}"><span style="font-size:26px">${ic}</span><span><b>${t}</b><br><small style="opacity:.75;font-weight:500">${sub}</small></span></button>`;
+  modal(`<h3>📤 식단표 보내기 · 공유</h3><p class="muted" style="margin:0 0 10px">지금 보는 기간 <b>${md(days[0])} ~ ${md(days[days.length-1])}</b> · 주문 ${n}일${smsTarget(c)?` · 받는 사람 ${esc(curStore(c).mobileName||curStore(c).name||'')}`:''}</p>
+   ${I&&!I.done?`<div class="alert ${I.due?'w':''}" style="margin-bottom:10px;font-size:13.5px">다음 정기 식단표 ${md(I.start)}~${md(I.end)} · 보내는 날 ${md(I.send)}${I.due?' — 지금 보낼 차례':''} <button class="btn sm" data-act="sendNext">그 기간 보내기</button></div>`:''}
+   ${opt('smsSheet','📷','업체에 사진으로 보내기','문자 · 카톡으로 표 사진 + 인사말')}
+   ${opt('smsSheetText','💬','글자로 보내기','사진 없이 날짜별 메뉴 · 수량')}
+   ${opt('smsChanges','🔁','바뀐 것만 보내기',ch.length?`보낸 뒤 바뀐 날 ${ch.length}일`:'보낸 식단표와 달라진 게 없어요',!ch.length)}
+   ${opt('lunchSheet','📄','PDF · 엑셀 · 사진으로 저장 · 공유','파일로 받거나 카톡 · 메일로 보내기')}
+   ${opt('smsAddr','📍','배달 주소 보내기',c.address?esc(c.address):'주소를 먼저 넣어 주세요 (문자 · 요일 탭)',!c.address)}
+   <button class="btn ghost" data-act="closeModal" style="width:100%">닫기</button>`)}
+function sendNextSheet(){const c=LC(),I=cycInfo(c);if(!I)return;lunchStart=I.start;lunchView='cycle';lunchTab='sheet';view='lunch';render();scrollTo(0,0);setTimeout(()=>{const b=document.querySelector('[data-act="smsSheet"]');if(b)b.click()},300)}
 function cycCard(c,compact){const I=cycInfo(c);
   if(compact){if(!I)return'';return `<div class="alert ${I.due?'w':''}" style="margin:6px 0;font-size:13.5px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="grow">📩 다음 식단표 <b>${md(I.start)}~${md(I.end)}</b> · ${I.done?'✅ 보냈어요':`보내는 날 <b>${md(I.send)} ${esc(I.time)}</b>${I.due?' — 지금 보낼 차례예요':''}`}</span>${!I.done?`<button class="btn sm" data-act="sendNext">📩 지금 보내기</button>`:''}</div>`}
   return `<div class="card"><h2>🗓️ 식단표 보내는 시기</h2><p class="muted" style="margin:0 0 8px">기준 시작일부터 ${cycW(c)}주씩 이어서 주문표를 짜고, 다음 기간이 시작되기 며칠 전에 문자로 보내요. 그날 알림이 오고, 할 일 화면에 [지금 보내기]가 떠요.</p>
    <div class="two"><div><label class="f">기준 시작일 <small class="muted">월요일 추천</small></label><input type="date" data-cyc="anchor" value="${esc(c.anchor||'')}"></div><div><label class="f">주기</label><select data-lc="weeks">${[1,2,3,4].map(w=>`<option value="${w}" ${cycW(c)===w?'selected':''}>${w}주</option>`).join('')}</select></div></div>
    <div class="two"><div><label class="f">보내는 날</label><select data-cyc="sendBefore">${[1,2,3,4,5,6,7,10,14].map(n=>`<option value="${n}" ${(+(c.sendBefore??4))===n?'selected':''}>시작 ${n}일 전</option>`).join('')}</select></div><div><label class="f">시각</label><input type="time" data-cyc="sendTime" value="${esc(c.sendTime||'10:00')}"></div></div>
    ${I?`<div style="margin-top:10px;font-size:14px">• 지금 기간 <b>${md(I.cur)}~${md(ymd(new Date(new Date(I.start+'T00:00').getTime()-864e5)))}</b><br>• 다음 기간 <b>${md(I.start)}~${md(I.end)}</b> → <b>${md(I.send)} ${esc(I.time)}</b>에 보내요 ${I.done?'<span class="bd ok">보냄</span>':I.due?'<span class="bd e">보낼 차례</span>':''}</div>${!I.done?`<button class="btn" data-act="sendNext" style="width:100%;margin-top:8px">📩 다음 ${cycW(c)}주 식단표 지금 보내기</button>`:''}`:'<p class="muted" style="margin:8px 0 0">기준 시작일을 넣으면 기간과 보내는 날이 자동으로 정해져요.</p>'}</div>`}
-function lunchWeeks(){const c=LC()||LUNCH_DEFAULT();if(!lunchStart)lunchStart=defLunchStart(c);const s=new Date(lunchStart+'T00:00'),cols=weekCols(c),out=[];
-  for(let w=0;w<(+c.weeks||3);w++)out.push(cols.map(d=>{const x=new Date(s);x.setDate(s.getDate()+w*7+(d+6)%7);return ymd(x)}));return out}
+function lunchWeeks(){const c=LC()||LUNCH_DEFAULT();if(!lunchStart)lunchStart=defLunchStart(c);let s=new Date(lunchStart+'T00:00'),nw=+c.weeks||3;const cols=weekCols(c),out=[];
+  // 📅 한 달 보기: 그 달 1일이 든 주부터 말일이 든 주까지
+  if(lunchView==='month'){if(!lunchMonth)lunchMonth=today().slice(0,7);const f=new Date(lunchMonth+'-01T00:00'),l=new Date(f.getFullYear(),f.getMonth()+1,0);s=weekStart(f);nw=Math.ceil((Math.round((l-s)/864e5)+1)/7)}
+  for(let w=0;w<nw;w++)out.push(cols.map(d=>{const x=new Date(s);x.setDate(s.getDate()+w*7+(d+6)%7);return ymd(x)}));return out}
 const LST={plan:['계획','w'],ordered:['주문함','ok'],received:['받음','ok']};
 function lunchErrCard(){if(!LUNCH_ERR||ST.mode==='local')return '';const perm=/permission/.test(LUNCH_ERR);
   return `<div class="card" style="border:2px solid var(--bad,#B03A3A);background:#FFF3F3"><h2>⚠️ 도시락 자료가 서버에 저장되지 않고 있어요</h2>
@@ -1255,13 +1286,14 @@ function vLunch(){
   ${todayPl&&todayPl.d.status!=='received'?`<div class="card" style="border-color:var(--warn)"><h2>🍱 오늘 ${md(t)} <span class="bd ${LST[todayPl.d.status||'plan'][1]}">${LST[todayPl.d.status||'plan'][0]}</span></h2><div class="n" style="font-size:17px;font-weight:700">${esc(orderLine(todayPl))}</div>
    <p class="muted">총 ${todayPl.count}개 · ${won(todayPl.total)}${todayPl.center.length?' · 센터 준비: '+todayPl.center.map(([k,w])=>`${esc(k)} ${w.length}`).join(', '):''} · 변경은 ${esc(c.deadline)} 전에 연락</p>
    <div class="row w" style="margin-top:8px"><button class="btn sm" data-lday="${t}">인원 · 메뉴 확인</button><button class="btn sm" data-latt="${t}" style="background:#12A36B">📷 출석부로 인원 맞추기</button><button class="btn sm ghost" data-lmsg="${t}">주문 문자</button><button class="btn sm ghost" data-lserve="${t}">배식표</button></div></div>`:''}
-  <div class="lt-period"><button class="lt-nav" data-lnav="-1" aria-label="이전 기간">‹</button><div class="grow"><b>${md(first)} ~ ${md(last)}</b><span>${+c.weeks||3}주 · 주문 ${n}일 · ${won(cost)}</span></div><button class="lt-nav" data-lnav="1" aria-label="다음 기간">›</button></div>
+  <div class="lt-period"><button class="lt-nav" data-lnav="-1" aria-label="이전 기간">‹</button><div class="grow"><b>${lunchView==='month'?`${+lunchMonth.slice(0,4)}년 ${+lunchMonth.slice(5)}월`:`${md(first)} ~ ${md(last)}`}</b><span>${lunchView==='month'?'한 달':(+c.weeks||3)+'주'} · 주문 ${n}일 · ${won(cost)}</span></div><button class="lt-nav" data-lnav="1" aria-label="다음 기간">›</button></div>
+  <div class="row" style="gap:6px;margin:-4px 0 10px;justify-content:center"><button class="chip ${lunchView!=='month'?'on':''}" data-lview="cycle">🗓️ ${+c.weeks||3}주 보기</button><button class="chip ${lunchView==='month'?'on':''}" data-lview="month">📅 한 달 보기</button>${canLunch()?`<button class="btn sm" data-act="shareSheet" style="margin-left:6px">📤 보내기 · 공유</button>`:`<button class="btn sm ghost" data-act="lunchSheet">📄 주문표 받기</button>`}</div>
   ${canLunch()?cycCard(c,true):''}
   ${canLunch()?`<div class="lt-days"><span class="lt-dl">주문 요일 <small style="font-weight:500;color:#8A938E">누르면 켜고 꺼요</small></span>${[1,2,3,4,5,6,0].map(w=>`<button class="lt-day ${od.includes(w)?'on':''} ${w===6?'sat':w===0?'sun':''}" data-auday="${w}" aria-pressed="${od.includes(w)}">${DOWK[w]}</button>`).join('')}</div>`:''}
   ${canLunch()?`<div class="lt-days" style="flex-wrap:wrap"><span class="lt-dl">📌 요일 고정 메뉴 <small style="font-weight:500;color:#8A938E">누르면 바꿔요</small></span>${od.map(w=>{const r=(c.dayFix||{})[w];return `<button class="lt-day ${r?'on':''}" data-fixday="${w}" style="width:auto;padding:0 10px">${DOWK[w]}${r?` · ${esc(r.kw==='도련님'?'🍱 도련님':r.kw)}`:''}</button>`}).join('')}${Object.keys(c.dayFix||{}).length?`<button class="btn sm" data-act="fixApply" style="margin-left:4px">📌 규칙대로 메뉴 바꾸기</button>`:''}</div>`:''}
   ${sheetGrid(c,weeks,t)}
   ${canLunch()?newMenuCard(c):''}
-  <div class="row w" style="margin-bottom:12px;gap:8px"><button class="btn grow" data-act="lunchSheet">📄 주문표 PDF</button>${canLunch()?`<button class="btn ghost grow" data-ltab="sms">✉️ 업체에 문자</button>`:''}</div>
+
   <details class="card lt-more"><summary>날짜별 자세히 (비용 · 상태)</summary>${weeks.map(w=>`<h3 class="lt-wk">${md(w[0])} 주</h3>${w.map(ds=>{const d=lday(ds),pl=planDay(ds),st=d&&d.status||'plan';
     return `<button class="lrow" data-lday="${ds}"><span class="ldate ${ds===t?'today':''}">${md(ds)}</span><span class="grow" style="text-align:left">${pl?`<b>${esc(orderLine(pl))}</b><span class="muted" style="display:block;font-size:13.5px">${pl.count}개 · ${won(lunchCost(ds))}</span>`:`<span class="muted">${d&&d.off?'X '+esc(d.note&&d.note!=='주문 안 함'?d.note:''):'주문 없음'}</span>`}</span>${pl?`<span class="bd ${LST[st][1]}">${LST[st][0]}</span>`:''}</button>`}).join('')}`).join('')}</details>
   ${c.menus.some(m=>!+m.price)?'<p class="muted" style="margin:0 4px 12px;font-size:13.5px">💡 메뉴 가격을 넣으면 비용이 계산돼요 (⚙️ 설정 → 메뉴 · 가격).</p>':''}`:''}
@@ -1282,6 +1314,7 @@ function lunchSettings(c){
    <label class="f">주문표 기간 (주)</label><select data-lc="weeks">${[1,2,3,4].map(w=>`<option ${+c.weeks===w?'selected':''}>${w}</option>`).join('')}</select></div>
   ${prefsCard(c)}
   ${lmCard(c)}
+  ${hsdSyncCard(c)}
   <div class="card"><h2>🍽 메뉴 · 가격</h2><p class="muted">한 줄에 하나: <b>메뉴 | 가격</b></p>
    <textarea id="lcMenus" style="min-height:200px">${esc(c.menus.map(m=>`${m.name} | ${+m.price||''}`).join('\n'))}</textarea>
    <label class="f">대체 메뉴 이름 → 실제 주문 메뉴 (한 줄에 하나: <b>대체 = 메뉴</b>)</label><textarea id="lcAlias" style="min-height:90px">${esc((c.alias||[]).map(a=>a[0]+' = '+a[1]).join('\n'))}</textarea>
@@ -1870,6 +1903,8 @@ document.addEventListener('click',async e=>{
   if(d.rt){const r=ROUTINE().find(x=>x.id===d.rt);toggleCheck(r.id,r.cycle);re();return}
   if(d.it){const i=ITEMS().find(x=>x.id===d.it);toggleCheck(i.id,i.cycle);re();return}
   if(d.lstore){const c=LC();const x=lStores(c).find(y=>y.name===d.lstore);if(!c.stores)c.stores=lStores(c);c.store=x.name;c.storePhone=x.phone||'';save();render();toast(`${x.name}(으)로 주문해요 — 주문표에도 반영돼요`);return}
+  if(d.lview){lunchView=d.lview;try{localStorage.setItem('mp-lview',lunchView)}catch(e){}if(lunchView==='month'&&!lunchMonth)lunchMonth=today().slice(0,7);render();return}
+  if(d.lnav&&lunchView==='month'){const [y,m]=(lunchMonth||today().slice(0,7)).split('-').map(Number);const x=new Date(y,m-1+(+d.lnav),1);lunchMonth=`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}`;render();return}
   if(d.lnav){const x=new Date(lunchPeriod()[0]+'T00:00');x.setDate(x.getDate()+(+d.lnav)*7*(+(LC()||{}).weeks||3));lunchStart=ymd(x);render();return}
   if(d.lday){lunchDayForm(d.lday);return}
   if(d.latt){if(!$('.ldIn'))lunchDayForm(d.latt);attendPick(d.latt);return}
@@ -1888,6 +1923,7 @@ document.addEventListener('click',async e=>{
   if(d.lreco){$('#ldReco').innerHTML=dayRecoHtml(d.lreco);return}
   if(d.reco){$('#ldMenu').value=d.reco;$('#ldOffNote').value='';toast(`‘${d.reco}’ — 저장을 눌러 주세요`);return}
   if(d.aumonth){const [y,m]=d.aumonth.split('-').map(Number);const days=[];for(let i=1;i<=new Date(y,m,0).getDate();i++){const x=new Date(y,m-1,i);days.push(ymd(x))}autoPreview(`${y}년 ${m}월`,days);return}
+  if(d.hsdadd){const [n,pr]=d.hsdadd.split('|');const c=LC();if((c.menus||[]).some(m=>nz(m.name)===nz(n)))return;c.menus.push({name:n,price:+pr||0});save();render();toast(`➕ ${n} ${won(+pr||0)}을 메뉴에 넣었어요`);return}
   if(d.fixday!==undefined){fixDaySheet(+d.fixday);return}
   if(d.fixset!==undefined){const [w,k0]=d.fixset.split('|');let k=k0;if(k==='__own'){k=($('#fixOwn').value||'').trim();if(!k){toast('메뉴 이름에 들어가는 말을 적어 주세요');return}}
     const c=LC();c.dayFix={...(c.dayFix||{})};if(k)c.dayFix[w]={kw:k};else delete c.dayFix[w];save();$('#modal').innerHTML='';render();toast(k?`📌 ${DOWK[w]}요일은 ${k} — [규칙대로 메뉴 바꾸기]로 이미 정한 날도 바꿀 수 있어요`:`${DOWK[w]}요일 고정을 풀었어요`);return}
@@ -2089,7 +2125,9 @@ document.addEventListener('click',async e=>{
     case 'leave':if(!confirmLeave()){break}if(UNSUB)UNSUB();UNSUB=null;ORG=null;ready=false;S={me:null,org:null,members:[],requests:[],orders:[],surveys:[],lunch:[]};await ST.leaveOrg();view='setup';render();break;
     case 'joinOrg':{const nm=$('#jName').value.trim(),cd=$('#jCode').value.trim();if(!nm||!cd){toast('이름과 참여 코드를 넣어 주세요');return}t.disabled=true;try{ORG=await ST.joinOrg(cd,nm);listenOrg()}catch(err){t.disabled=false;toast(errMsg(err))}break}
     case 'fixApply':fixApply();break;
-    case 'sendNext':sendNextSheet();break;
+    case 'sendNext':$('#modal').innerHTML='';sendNextSheet();break;
+    case 'shareSheet':shareSheet();break;
+    case 'hsdPaste':{const t=($('#hsdPaste')||{}).value||'';if(!t.trim()){toast('한솥 메뉴 화면 글을 붙여 넣어 주세요');break}hsdApply(t,true);break}
     case 'hsdFetch':hsdFetch(true);break;
     case 'dutyAuto':{$('#modal').innerHTML='';const n=dutyAuto(false);toast(n?`✨ ${n}일에 당직자를 넣었어요`:'빈 당직 날이 없어요');render();break}
     case 'dutyAutoAll':if(!confirm('오늘 이후 당직자를 다시 고르게 배정할까요? (지원금을 이미 준비 · 지급한 날은 그대로)'))break;{const n=dutyAuto(true);toast(`🔄 ${n}일을 다시 배정했어요`);render();break}
