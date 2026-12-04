@@ -1173,7 +1173,11 @@ function hsdParseAll(text){const L=String(text||'').split(/\n+/).map(x=>x.trim()
 function hsdApply(t,manual,items){t=String(t||'').replace(/\n[ \t]*가격\s*[:：]?[ \t]*\n/g,'\n').replace(/^[ \t]*(NEW|BEST|HOT|close)[ \t]*$/gim,'');let r=hsdParse(t);{const nw=(items||[]).filter(x=>/^\d{1,2}\s*월\s*신메뉴$/.test(x.sub||''));if(nw.length){const mon=+nw[0].sub.match(/\d+/)[0],now=new Date();let y=now.getFullYear();if(mon===1&&now.getMonth()===11)y++;if(mon===12&&now.getMonth()===0)y--;const mo=`${y}-${String(mon).padStart(2,'0')}`;r={month:mo,items:nw.map(x=>({name:x.name,price:x.price,month:mo}))}}}
   const all=(items&&items.length>=30)?[...new Map([...items].sort((x,y)=>(x.cat!=='신메뉴')-(y.cat!=='신메뉴')).map(x=>[nz(x.name),x])).values()]:hsdParseAll(t),c=LC();if(!c)return;const msg=[];
   if(r&&r.items.length){const old=c.hsdAuto||{};if(!(old.month===r.month&&JSON.stringify(old.items)===JSON.stringify(r.items))){c.hsdAuto={month:r.month,items:r.items,at:new Date().toISOString()};msg.push(`🆕 ${+r.month.slice(5)}월 신메뉴 ${r.items.length}개`)}}
-  if(all.length>=5){let pc=0;(c.menus||[]).forEach(m=>{const h=all.find(x=>nz(x.name)===nz(m.name));if(h&&+h.price&&+m.price!==+h.price){m.price=+h.price;pc++}});
+  if(all.length>=5){let pc=0;const G=x=>nz(x).replace(/까스/g,'가스').replace(/[()（）]/g,'');(c.menus||[]).forEach(m=>{const h=all.find(x=>G(x.name)===G(m.name));if(h){if(h.cat)m.cat=h.cat;if(+h.price&&+m.price!==+h.price){m.price=+h.price;pc++}}});
+    // 한솥 메뉴판을 그대로 배워 우리 메뉴 목록에 자동으로 넣어요 (도시락 종류만 · 소스 · 반찬 · 스낵은 빼고)
+    if(items&&items.length>=30){const have=new Set((c.menus||[]).map(m=>G(m.name)));let add=0;
+      all.filter(x=>/^(사각도시락|보울도시락|스페셜|프리미엄|신메뉴)$/.test(x.cat||'')&&!have.has(G(x.name))).forEach(x=>{c.menus.push({name:x.name,price:+x.price||0,src:'hsd',cat:x.cat});have.add(G(x.name));add++});
+      if(add)msg.push(`메뉴 ${add}개 새로 배움`)}
     const have=new Set((c.menus||[]).map(m=>nz(m.name))),fresh=all.filter(x=>!have.has(nz(x.name)));c.hsdCatalog={at:new Date().toISOString(),items:all};
     if(pc)msg.push(`가격 ${pc}개 바뀜`);msg.push(`한솥 전체 메뉴 ${all.length}개 확인${fresh.length?` · 우리 목록에 없는 메뉴 ${fresh.length}개`:''}`)}
   if(!msg.length){if(manual)toast(r||all.length?'✓ 바뀐 게 없어요':'메뉴를 읽지 못했어요 — 한솥 메뉴 화면 글 전체를 복사했는지 확인해 주세요');return}
@@ -1487,11 +1491,12 @@ const isHoli=ds=>FIXED_HOLI.includes(ds.slice(5));
 const NOT_MENU=/(공휴일|휴일|휴무|연휴|방학|소풍|행사|휴관|휴강|추석|설날)/;
 function lastSeenMap(){const L={};S.lunch.forEach(d=>{if(d.id.startsWith('d-')&&d.menu&&!d.off){const k=nz(d.menu);if(!L[k]||L[k]<d.date)L[k]=d.date}});return L}
 // 추천 후보: 최근 N개월(기본 2개월) 안에 주문한 메뉴 + 직접 넣은 메뉴 · 신메뉴. 오래전에 시켰던 메뉴(없어진 메뉴일 수 있음)는 빼요
-const recentMonths=c=>+(c.recentMonths||2);
+const recentMonths=c=>c.recentMonths===0?0:+(c.recentMonths||2);
 function candMenus(c){const ex=(c.autoExclude||[]).map(nz),last=lastSeenMap(),yr=ymd(addDays(new Date(),-Math.round(30.5*recentMonths(c)))),cat=((c.hsdCatalog||{}).items||[]).map(x=>nz(x.name)),newN=newMenus().map(m=>nz(m.name));
   const g=x=>x.replace(/까스/g,'가스').replace(/[()（）]/g,''),catG=cat.map(g);
   const gone=n=>{const m=g(nz(n));return catG.length>=30&&!catG.some(k=>k===m||(k.length>=3&&m.includes(k)))&&!newN.includes(nz(n))};
-  return c.menus.filter(m=>!NOT_MENU.test(m.name)).filter(m=>!gone(m.name)).filter(m=>{const ls=last[nz(m.name)];return ls?ls>=yr:(m.src!=='import'||newN.includes(nz(m.name)))}).map(m=>m.name).filter(n=>!/^반찬|^단품|미니반찬/.test(n.replace(/\s/g,''))||(c.autoInclude||[]).map(nz).includes(nz(n))).filter(n=>!ex.includes(nz(n)))}
+  const lo=+c.priceMin||0,hi=+c.budget||0,inRange=m=>!+m.price||((!lo||+m.price>=lo)&&(!hi||+m.price<=hi));
+  return c.menus.filter(m=>!NOT_MENU.test(m.name)).filter(m=>!gone(m.name)).filter(inRange).filter(m=>{if(!recentMonths(c))return true;const ls=last[nz(m.name)];return ls?ls>=yr:(!['import','hsd'].includes(m.src)||newN.includes(nz(m.name)))}).map(m=>m.name).filter(n=>!/^반찬|^단품|미니반찬/.test(n.replace(/\s/g,''))||(c.autoInclude||[]).map(nz).includes(nz(n))).filter(n=>!ex.includes(nz(n)))}
 // 한 메뉴의 점수와 이유
 // 📌 요일별 고정: 그 요일엔 이름에 그 말이 들어간 메뉴만 (예: 수요일 = 도련님 같은 사각 도시락)
 const DAYFIX_KINDS=[['사각도시락','🍱 사각도시락 (네모 도시락)'],['도련님','도련님'],['마요','마요'],['덮밥','덮밥'],['볶음밥','볶음밥'],['비빔밥','비빔밥'],['카레','카레'],['치킨','치킨'],['돈가스','돈가스'],['제육','제육']];
@@ -1656,8 +1661,11 @@ function prefsCard(c){const P=parsePrefs(c.prefsText),od=orderDays(c);
    <textarea id="lcPrefs" style="min-height:140px;font-size:14px" placeholder="회원A 좋아요: 스팸, 치킨마요&#10;회원B 싫어요: 카레&#10;회원C: 스팸마요 → 비빔밥 (그 메뉴인 날엔 바꿔 주문)">${esc(c.prefsText||'')}</textarea>
    <div id="prefLive">${prefPreview(c.prefsText)}</div>
    <p class="muted" style="font-size:13px;margin-top:8px">주문 요일은 📋 주문표 탭 맨 위에서 바꿔요: ${orderDays(c).map(w=>DOWK[w]).join(' · ')}</p>
-   <div class="two"><div><label class="f">1개 가격 상한 (선택)</label><input type="number" id="lcBudget" value="${+c.budget||''}" placeholder="예: 5500"></div><div><label class="f">추천에서 뺄 메뉴 · 없어진 메뉴 (쉼표)</label><input id="lcExcl" value="${esc((c.autoExclude||[]).join(', '))}" placeholder="예: 제육볶음"></div></div>
-   <label class="f">추천 범위 <small class="muted">이 기간 안에 주문한 메뉴에서만 골라요 (없어진 메뉴 빼기)</small></label><select id="lcRecent">${[1,2,3,6,12].map(n=>`<option value="${n}" ${recentMonths(c)===n?'selected':''}>최근 ${n}개월${n===2?' (추천)':''}</option>`).join('')}</select>
+   <label class="f">💰 가격대 <small class="muted">이 범위 안의 메뉴만 추천해요 (비우면 제한 없음)</small></label>
+   <div class="row" style="gap:6px;align-items:center"><input type="number" id="lcPmin" class="grow" step="100" value="${+c.priceMin||''}" placeholder="최저 예: 5000"><span>~</span><input type="number" id="lcBudget" class="grow" step="100" value="${+c.budget||''}" placeholder="최고 예: 7000"><span>원</span></div>
+   <div class="row w" style="gap:6px;margin:6px 0 4px">${[[0,0,'제한 없음'],[0,5900,'5천원대까지'],[5000,6900,'5~6천원대'],[6000,6900,'6천원대'],[0,7900,'7천원대까지']].map(([a,b,t])=>`<button class="chip" type="button" data-prange="${a}|${b}">${t}</button>`).join('')}</div>
+   <div class="two"><div><label class="f">추천에서 뺄 메뉴 · 없어진 메뉴 (쉼표)</label><input id="lcExcl" value="${esc((c.autoExclude||[]).join(', '))}" placeholder="예: 제육볶음"></div></div>
+   <label class="f">추천 범위 <small class="muted">이 기간 안에 주문한 메뉴에서만 골라요 (없어진 메뉴 빼기)</small></label><select id="lcRecent">${[1,2,3,6,12,0].map(n=>`<option value="${n}" ${recentMonths(c)===n?'selected':''}>${n?`최근 ${n}개월에 주문한 메뉴${n===2?' (추천)':''}`:'한솥 메뉴 전체 (안 시켜 본 메뉴도)'}</option>`).join('')}</select>
    <button class="btn" style="margin-top:10px;width:100%" data-act="lcPrefsSave">💾 호불호 저장 · 주문에 바로 반영</button></div>`}
 // 호불호를 적는 동안 미리 보기: 읽은 사람 수 + 이번 주문 기간에 바뀌는 도시락
 function prefPreview(text){const c=LC();if(!c)return '';const P=parsePrefs(text),days=lunchPeriod().filter(ds=>{const d=lday(ds);return d&&d.menu&&!d.off});
@@ -1955,6 +1963,7 @@ document.addEventListener('click',async e=>{
   if(d.aumonth){const [y,m]=d.aumonth.split('-').map(Number);const days=[];for(let i=1;i<=new Date(y,m,0).getDate();i++){const x=new Date(y,m-1,i);days.push(ymd(x))}autoPreview(`${y}년 ${m}월`,days);return}
   if(d.hsdadd){const [n,pr]=d.hsdadd.split('|');const c=LC();if((c.menus||[]).some(m=>nz(m.name)===nz(n)))return;c.menus.push({name:n,price:+pr||0});save();render();toast(`➕ ${n} ${won(+pr||0)}을 메뉴에 넣었어요`);return}
   if(d.fixday!==undefined){fixDaySheet(+d.fixday);return}
+  if(d.prange!==undefined){const [a,b]=d.prange.split('|');$('#lcPmin').value=+a||'';$('#lcBudget').value=+b||'';toast('가격대를 골랐어요 — 아래 [저장]을 눌러 주세요');return}
   if(d.fixrare!==undefined){const c=LC(),w=d.fixrare,r={...((c.dayFix||{})[w]||{})};if(!r.kw)return;r.rare=($('#fixRare').value||'').trim();r.rareDays=+$('#fixRareDays').value||45;if(!r.rare){delete r.rare;delete r.rareDays}c.dayFix={...(c.dayFix||{}),[w]:r};save();$('#modal').innerHTML='';render();toast(r.rare?`📌 ${DOWK[w]}요일에 ${r.rare}를 ${r.rareDays}일에 한 번쯤 넣어요`:'가끔 메뉴를 뺐어요');return}
   if(d.fixset!==undefined){const [w,k0]=d.fixset.split('|');let k=k0;if(k==='__own'){k=($('#fixOwn').value||'').trim();if(!k){toast('메뉴 이름에 들어가는 말을 적어 주세요');return}}
     const c=LC();c.dayFix={...(c.dayFix||{})};const old=c.dayFix[w]||{};if(k)c.dayFix[w]={...old,kw:k};else delete c.dayFix[w];save();$('#modal').innerHTML='';render();toast(k?`📌 ${DOWK[w]}요일은 ${k} — [규칙대로 메뉴 바꾸기]로 이미 정한 날도 바꿀 수 있어요`:`${DOWK[w]}요일 고정을 풀었어요`);return}
@@ -2098,7 +2107,7 @@ document.addEventListener('click',async e=>{
     case 'auApply':{const P=autoPlan;if(!P)break;document.querySelectorAll('.auPick').forEach(x=>{P.list[+x.dataset.i].pick=x.value});let n=0;
       P.list.forEach(x=>{const id='d-'+x.date,i=S.lunch.findIndex(z=>z.id===id),old=i<0?{}:S.lunch[i];const nd={...old,id,date:x.date,menu:x.pick,off:false,note:'',status:old.status||'plan',auto:true,by:myName(),at:new Date().toISOString()};delete nd.fixed;if(i<0)S.lunch.push(nd);else S.lunch[i]=nd;n++});
       lunchStart=ymd(weekStart(new Date(P.list[0].date+'T00:00')));save();closeModal();toast(`${n}일 메뉴를 넣었어요 — 주문표(PDF)로 확인하세요`);break}
-    case 'lcPrefsSave':{const c=LC();c.prefsText=$('#lcPrefs').value;if($('#lcRecent'))c.recentMonths=+$('#lcRecent').value||2;const nf=refreshFuture();toast(`❤️ 호불호를 주문에 반영했어요${nf?` (예전 수량으로 고정된 앞으로의 ${nf}일도 다시 계산)`:''}`);c.budget=+$('#lcBudget').value||0;c.autoExclude=$('#lcExcl').value.split(',').map(x=>x.trim()).filter(Boolean);save();render();break}
+    case 'lcPrefsSave':{const c=LC();c.prefsText=$('#lcPrefs').value;if($('#lcRecent'))c.recentMonths=+$('#lcRecent').value;if($('#lcPmin'))c.priceMin=+$('#lcPmin').value||0;const nf=refreshFuture();toast(`❤️ 호불호를 주문에 반영했어요${nf?` (예전 수량으로 고정된 앞으로의 ${nf}일도 다시 계산)`:''}`);c.budget=+$('#lcBudget').value||0;c.autoExclude=$('#lcExcl').value.split(',').map(x=>x.trim()).filter(Boolean);save();render();break}
     case 'lunchInit':{const c=LUNCH_DEFAULT();c.rulesText=($('#liRules')||{}).value||'';const R=parseLunchRules(c.rulesText);
       let names=(($('#liMembers')||{}).value||'').split('\n').map(x=>x.trim()).filter(Boolean);
       if(!names.length)names=[...new Set([...R.rules.flatMap(r=>r.people),...R.mentioned,...R.pairs.flat()])];
