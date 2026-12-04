@@ -123,6 +123,30 @@ public class MainActivity extends Activity {
     private class Bridge {
         /** 웹에서 만든 파일(PDF · 사진 · 엑셀 · 워드)을 저장하거나 카톡 · 메일 · 드라이브로 보냅니다. b64 = base64 */
         @JavascriptInterface
+        public void fetchHsd(String url) {
+            // 한솥 메뉴 페이지는 스크립트로 메뉴를 그려서, 보이지 않는 웹뷰로 열고 다 그려진 글자를 앱에 돌려줘요
+            runOnUiThread(() -> {
+                final WebView w = new WebView(MainActivity.this);
+                final boolean[] done = { false };
+                final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+                w.getSettings().setJavaScriptEnabled(true);
+                w.getSettings().setDomStorageEnabled(true);
+                w.layout(0, 0, 1080, 6000);
+                final Runnable finish = () -> {
+                    if (done[0]) return; done[0] = true;
+                    w.evaluateJavascript("(function(){window.scrollTo(0,document.body.scrollHeight);return document.body?document.body.innerText.slice(0,200000):''})()", v -> {
+                        webView.evaluateJavascript("window.onHsdText&&window.onHsdText(" + (v == null ? "null" : v) + ")", null);
+                        w.destroy();
+                    });
+                };
+                w.setWebViewClient(new WebViewClient() {
+                    @Override public void onPageFinished(WebView view, String u) { h.postDelayed(finish, 4500); }
+                });
+                h.postDelayed(finish, 20000);
+                w.loadUrl(url == null || url.isEmpty() ? "https://www.hsd.co.kr/menu/menu_list" : url);
+            });
+        }
+        @JavascriptInterface
         public void shareIntro(String title, String text) {
             // 앱 소개글 보내기 (카톡 · 문자 · 메일 등 고르기)
             runOnUiThread(() -> {
