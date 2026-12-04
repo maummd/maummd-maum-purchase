@@ -50,7 +50,7 @@ service cloud.firestore {
                   && request.resource.data.code == orgDoc(org).joinCode));
         allow update: if isAdmin(org)
           || (signedIn() && request.auth.uid == m && isMember(org)
-              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone']));
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'hire']));
         allow delete: if isAdmin(org);
       }
 
@@ -107,6 +107,14 @@ service cloud.firestore {
 
       // 결제 방지 키: 원장님 · 관리자가 정하고, 구매 담당이 확인
       // 마음 검사: 결과 · 링크는 관리자만. 링크 토큰이 있어야만 (로그인 없이) 결과를 올릴 수 있어요.
+      // 휴가 · 휴직: 본인은 신청(req) · 고치기 · 취소, 관리자는 모두 보고 등록 · 승인. 병가 · 난임 등 민감한 종류가 있어 다른 직원은 못 봐요.
+      match /leaves/{id} {
+        allow read: if isAdmin(org) || (isMember(org) && resource.data.uid == request.auth.uid);
+        allow create: if isAdmin(org) || (isMember(org) && request.resource.data.uid == request.auth.uid && request.resource.data.status == 'req');
+        allow update: if isAdmin(org) || (isMember(org) && resource.data.uid == request.auth.uid && resource.data.status == 'req'
+                                         && request.resource.data.uid == request.auth.uid && request.resource.data.status == 'req');
+        allow delete: if isAdmin(org) || (isMember(org) && resource.data.uid == request.auth.uid && resource.data.status == 'req');
+      }
       // 직원 게시판: 구성원 모두 글 · 댓글 · 공감, 공지 · 고정 · 정리는 관리자
       match /posts/{pid} {
         allow read: if isMember(org) || isOwner(org);

@@ -183,6 +183,7 @@ td,th{overflow-wrap:anywhere;word-break:keep-all}
 <script src="lib/maumm-ai.js"></script>
 <script src="lib/maumm-board.js"></script>
 <script src="lib/maumm-share.js"></script>
+<script src="lib/maumm-leave.js"></script>
 <script>/*BUNDLE*/</script>
 <script>
 /* ===================== 마음 살림 (물품 구매 · 결재 · 도시락 · 지출) =====================
@@ -255,7 +256,7 @@ const DEFAULT_NOTI={on:true,time:'09:00',monthDay:1,weekDay:1,w2Days:[1,4],lunch
 
 /* ===================== 상태 ===================== */
 let AUTH=null,ORG=null,UNSUB=null,ready=false;
-let S={me:null,org:null,members:[],requests:[],orders:[],surveys:[],lunch:[],posts:[]};
+let S={me:null,org:null,members:[],requests:[],orders:[],surveys:[],lunch:[],posts:[],leaves:[]};
 let LUNCH_ERR='';         // 도시락 서버 저장 · 읽기 거절 (보안 규칙 미게시)
 let BASE={};               // 서버에서 받은 마지막 모습 (바뀐 것만 저장하기 위해)
 const LK='mp-prefs-v1';
@@ -369,7 +370,7 @@ function render(){syncSites();
   const V={duty:vDuty,lunch:vLunch,home:vHome,demand:vDemand,check:vCheck,order:vOrder,report:vReport,settings:vSettings,auth:vAuth,setup:vSetup,gone:vGone}[view]||vHome;
   $('#app').innerHTML=V();
   remindTick();
-  if(view==='home'&&window.MToday)MToday.mount($('#mtoday'),{app:'purchase',color:'#2F5D50',soft:'#EEF4F1',fold:true,events:homeEvents,note:'달력: 📦 도착 · 🍱 도시락 · 🗓️ 당직 · 📝 마감'});
+  if(view==='home'&&window.MToday)MToday.mount($('#mtoday'),{app:'purchase',color:'#2F5D50',soft:'#EEF4F1',fold:true,events:homeEvents,note:'달력: 📦 도착 · 🍱 도시락 · 🗓️ 당직 · 🏖️ 휴가 · 📝 마감 — 날짜를 누르고 [이 날 관리]로 당직 오프 · 휴가를 바꿔요',dayLabel:'이 날 관리 (당직 · 휴가)',onDay:ds=>dayManage(ds)});
   fillDatalist();
 }
 function hdr(t,sub){return `<header><span class="logo">🛒</span><h1>${t}${sub?`<small>${sub}</small>`:''}</h1></header>`}
@@ -419,7 +420,9 @@ const DUTY_DEFAULT=()=>({id:'duty',day:6,per:5000,schedule:[
   {t:'12:40~13:20',w:'CBT교육'},{t:'13:30~13:50',w:'회진'},{t:'13:50~',w:'외출 (이스트폴)'}],
   prep:['지원금 현금을 미리 은행에서 바꿔 두기 (5천원권)']});
 const DC=()=>S.lunch.find(x=>x.id==='duty')||DUTY_DEFAULT();
-const dutyDate=(from)=>{const d=new Date(from||new Date());d.setHours(0,0,0,0);const w=+DC().day;while(d.getDay()!==w)d.setDate(d.getDate()+1);return ymd(d)};
+// 당직 날: 정해진 요일이면 당직(그날 '오프'로 바꾸면 쉼), 다른 요일도 '대체 당직'으로 넣을 수 있어요
+const isDuty=ds=>{const L=S.lunch.find(x=>x.id==='duty-'+ds);if(L&&L.extra)return true;if(L&&L.off)return false;return new Date(ds+'T00:00').getDay()===+DC().day};
+const dutyDate=(from)=>{const d=new Date(from||new Date());d.setHours(0,0,0,0);for(let i=0;i<120;i++){if(isDuty(ymd(d)))return ymd(d);d.setDate(d.getDate()+1)}return ymd(d)};
 const DL=ds=>S.lunch.find(x=>x.id==='duty-'+ds)||{id:'duty-'+ds,date:ds,done:{},who:'',count:null,paid:false,cash:false};
 const dutyCount=ds=>{const l=DL(ds);if(l.count!=null)return +l.count;const c=LC();return c?c.members.filter(m=>m.active!==false).length:10};
 function putDuty(doc){const i=S.lunch.findIndex(x=>x.id===doc.id);if(i<0)S.lunch.push(doc);else S.lunch[i]=doc;save()}
@@ -468,9 +471,42 @@ function homeEvents(y,m){
     S.orders.filter(o=>o.eta&&['pay','ship','arrived','issue'].includes(o.stage)).forEach(o=>add(o.eta,{e:'📦',t:`도착 예정 · ${SN(o.site)} ${o.name}${o.qty?' '+o.qty:''}`,c:'#3B6FD8'}));
     S.orders.filter(o=>o.meal&&!['done','reject'].includes(o.stage)).forEach(o=>add(o.meal,{e:'🍽️',t:`식사용 레토르트 · ${o.name}`,c:'#8E44AD'}));
     if(LC()&&canLunch())S.lunch.filter(d=>d.id.startsWith('d-')&&d.date&&d.date.slice(0,7)===mm).forEach(d=>{if(d.off){add(d.date,{t:'도시락 쉬는 날',c:'#999'});return}const pl=planDay(d.date);if(pl)add(d.date,{e:'🍱',t:`도시락 ${pl.count}개 · ${d.menu}${d.status&&d.status!=='plan'?' ('+({ordered:'주문함',received:'받음'}[d.status]||d.status)+')':''}`,c:'#E67E22'})});
-    const C=DC(),last=new Date(y,m+1,0).getDate();for(let i=1;i<=last;i++){const d=new Date(y,m,i);if(d.getDay()===+C.day){const ds=ymd(d),L=DL(ds);add(ds,{e:'🗓️',t:`당직${L.who?' · '+L.who:''}${L.paid?' · 지원금 지급 완료':L.cash?' · 현금 준비 완료':''}`,c:'#2F5D50'})}}
+    const C=DC(),last=new Date(y,m+1,0).getDate();for(let i=1;i<=last;i++){const d=new Date(y,m,i),ds=ymd(d),L=DL(ds);
+      if(isDuty(ds))add(ds,{e:'🗓️',t:`${L.extra?'대체 ':''}당직${L.who?' · '+L.who:''}${L.paid?' · 지원금 지급 완료':L.cash?' · 현금 준비 완료':''}`,c:'#2F5D50'});
+      else if(L.off&&d.getDay()===+C.day)add(ds,{e:'💤',t:`당직 쉼${L.offWhy?' · '+L.offWhy:''}`,c:'#999'})}
   }
+  // 휴가 · 휴직 (관리자는 모두, 직원은 내 것만 보여요)
+  if(window.MLeave)(S.leaves||[]).filter(l=>l.status!=='no').forEach(l=>{const a=new Date(l.start+'T00:00'),b=new Date((l.end||l.start)+'T00:00');for(let d=new Date(a);d<=b;d.setDate(d.getDate()+1)){const ds=ymd(d);if(ds.slice(0,7)!==mm)continue;const lb=MLeave.label(l,{full:has('admin')||l.uid===(S.me&&S.me.id)});add(ds,{e:l.status==='req'?'⏳':'🏖️',t:`${l.uid===(S.me&&S.me.id)?'나':esc(l.name||'')} · ${lb.n}${l.status==='req'?' (승인 대기)':''}`,c:lb.col})}});
   return E}
+// ---------- 🏖️ 휴가 · 휴직 · 당직 오프 (달력에서 날짜를 눌러 바로) ----------
+function leavePeople(){return has('admin')?(S.members||[]).filter(m=>m.active!==false).map(m=>({id:m.id,name:m.name||'직원'})):[{id:S.me.id,name:myName()||'나'}]}
+function leaveBal(uid){if(!window.MLeave)return null;const m=uid===S.me.id?S.me:(S.members||[]).find(x=>x.id===uid)||{};const A=MLeave.annual(m.hire);if(!m.hire)return {total:null,left:null,note:A.note};
+  const from=A.periodStart,to=ymd(new Date(new Date(from+'T00:00').setFullYear(new Date(from+'T00:00').getFullYear()+1)-864e5));const used=MLeave.usedAnnual((S.leaves||[]).filter(l=>l.uid===uid),from,to);return {total:A.total,used,left:Math.max(0,A.total-used),note:A.note,from,to}}
+function leaveForm(date,val){if(!window.MLeave)return toast('휴가 도구를 불러오지 못했어요');const admin=has('admin');
+  MLeave.form({color:'#2F5D50',date,value:val?{...val,who:val.uid}:null,people:leavePeople(),balance:leaveBal,okLabel:admin?'저장':'신청하기',
+    note:admin?'관리자가 저장하면 바로 확정돼요.':'신청하면 관리자가 승인해요. 병가 · 난임 등은 다른 직원에게 종류가 보이지 않아요.',
+    onSave:async v=>{const who=(S.members||[]).find(m=>m.id===v.who)||S.me;const d={uid:v.who||S.me.id,name:who.name||myName(),type:v.type,start:v.start,end:v.end,half:v.half||'',memo:v.memo||'',status:admin?'ok':'req',by:S.me.id,at:new Date().toISOString()};
+      await ST.put(ORG,'leaves',v.id,d);toast(admin?'🏖️ 저장했어요':'📨 휴가를 신청했어요 — 관리자가 승인하면 달력에 확정돼요')},
+    onDelete:val&&(admin||val.status==='req')?async v=>{await ST.del(ORG,'leaves',v.id);toast('지웠어요')}:null})}
+function dayManage(ds){const d=new Date(ds+'T00:00'),L=DL(ds),C=DC(),reg=d.getDay()===+C.day,duty=isDuty(ds),admin=has('admin'),me=S.me&&S.me.id;
+  const lv=window.MLeave?MLeave.on(S.leaves,ds):[];
+  modal(`<h3 style="margin:0 0 8px">${d.getMonth()+1}월 ${d.getDate()}일 (${DOWN[d.getDay()]})</h3>
+   ${isMgr()?`<div class="card" style="margin:0 0 10px"><h2 style="margin:0 0 6px">🗓️ 당직</h2><p class="muted" style="margin:0 0 8px">${duty?(L.extra?'대체 당직 날이에요.':'당직 날이에요.'):(reg&&L.off?`당직 쉬는 날(오프)이에요${L.offWhy?' · '+esc(L.offWhy):''}.`:'당직이 없는 날이에요.')}</p>
+     <div class="row w" style="gap:6px">${duty?`<button class="btn" data-act="dutyGo" data-ds="${ds}">당직 관리 열기</button>`:''}
+     ${reg?(L.off?`<button class="btn ghost" data-dutyset="on" data-ds="${ds}">↩️ 당직 되살리기</button>`:`<button class="btn ghost" data-dutyset="off" data-ds="${ds}">💤 이 날 당직 쉬기 (오프)</button>`):(L.extra?`<button class="btn ghost" data-dutyset="noextra" data-ds="${ds}">대체 당직 빼기</button>`:`<button class="btn ghost" data-dutyset="extra" data-ds="${ds}">➕ 이 날 대체 당직 넣기</button>`)}</div>
+     ${reg&&!L.off?`<input id="offWhy" placeholder="쉬는 이유 (선택 · 예: 설날 연휴)" style="margin-top:8px;width:100%">`:''}</div>`:''}
+   <div class="card" style="margin:0 0 10px"><h2 style="margin:0 0 6px">🏖️ 휴가 · 휴직</h2>${lv.length?lv.map(l=>{const lb=MLeave.label(l,{full:admin||l.uid===me});const can=admin||(l.uid===me&&l.status==='req');return `<div class="spread" style="padding:6px 0;border-bottom:1px solid #EEE"><span><b>${l.uid===me?'나':esc(l.name)}</b> · ${esc(lb.n)} ${l.status==='req'?'<span class="bd">승인 대기</span>':''}</span>${can?`<button class="btn ghost sm" data-lvedit="${l.id}">고치기</button>`:''}</div>`}).join(''):'<p class="muted" style="margin:0">이 날 등록된 휴가가 없어요.</p>'}
+     <div class="row w" style="gap:6px;margin-top:8px"><button class="btn" data-lvnew="${ds}">${admin?'➕ 휴가 · 휴직 등록':'📨 휴가 신청'}</button><button class="btn ghost" data-act="lvGuide">📘 규정</button></div></div>
+   <button class="btn ghost" data-act="closeModal" style="width:100%">닫기</button>`)}
+function leaveCard(){if(!window.MLeave||!S.me)return'';const admin=has('admin'),me=S.me.id,b=leaveBal(me),today=ymd(new Date());
+  const mine=(S.leaves||[]).filter(l=>l.uid===me&&(l.end||l.start)>=today).sort((a,c)=>a.start.localeCompare(c.start)).slice(0,3);
+  const wait=admin?(S.leaves||[]).filter(l=>l.status==='req'):[];
+  return `<div class="card"><div class="spread"><h2 style="margin:0">🏖️ 휴가 · 휴직</h2><button class="btn ghost sm" data-act="lvGuide">📘 규정</button></div>
+   <p class="muted" style="margin:6px 0">${b&&b.total!=null?`내 연차 <b style="color:#2F5D50">${b.left}일 남음</b> / ${b.total}일 (${b.used}일 사용) · ${esc(b.note)}`:'설정 → 내 정보에 <b>입사일</b>을 넣으면 연차가 자동 계산돼요.'}</p>
+   ${mine.length?mine.map(l=>`<div style="font-size:14px">• ${l.start.slice(5).replace('-','/')}${l.end&&l.end!==l.start?'~'+l.end.slice(5).replace('-','/'):''} ${esc(MLeave.label(l,{full:true}).n)} ${l.status==='req'?'<span class="bd">승인 대기</span>':l.status==='no'?'<span class="bd e">반려</span>':''}</div>`).join(''):''}
+   ${wait.length?`<div style="margin-top:8px"><b>승인 대기 ${wait.length}건</b>${wait.map(l=>`<div class="spread" style="padding:6px 0;border-bottom:1px solid #EEE;font-size:14px"><span>${esc(l.name)} · ${esc(MLeave.label(l,{full:true}).n)} · ${l.start.slice(5).replace('-','/')}${l.end&&l.end!==l.start?'~'+l.end.slice(5).replace('-','/'):''}</span><span class="row" style="gap:4px"><button class="btn sm" data-lvok="${l.id}">승인</button><button class="btn ghost sm" data-lvno="${l.id}">반려</button></span></div>`).join('')}</div>`:''}
+   <div class="row w" style="gap:6px;margin-top:8px"><button class="btn" data-lvnew="${today}">${admin?'➕ 휴가 · 휴직 등록':'📨 휴가 신청'}</button></div>
+   <p class="muted" style="font-size:12.5px;margin:6px 0 0">달력에서 날짜를 누르면 그날 휴가 · 당직 오프도 바로 바꿀 수 있어요.</p></div>`}
 // ---------- 💬 직원 게시판 (공지 · 업무 공유 · 건의 · 자유) ----------
 const bdKey=()=>'mp-'+((S.org&&S.org.id)||'org');
 function boardBtn(){if(!window.MBoard)return'';const n=MBoard.unread(S.posts,bdKey(),S.me&&S.me.id),nt=(S.posts||[]).filter(p=>p.pinned).sort((a,b)=>String(b.at).localeCompare(String(a.at)))[0];
@@ -495,7 +531,7 @@ function vHome(){
   return hdr('마음 살림',`${esc(orgName())} · ${esc(myName())}${window.MToday?'':` · ${new Date().getMonth()+1}월 ${new Date().getDate()}일`}`)+
   `<div class="row w" style="margin:-4px 0 10px">${roleBadges(rl.filter(r=>r!=='staff'))}</div>`+
   (window.MToday?'<div id="mtoday"></div>':'')+
-  boardBtn()+
+  boardBtn()+leaveCard()+
   ((has('buyer')||has('final'))?bizCard():'')+
   (q.length?`<div class="card"><h2>내 차례 <span class="bd e">${q.length}</span></h2>${q.map(a=>`<button class="alert ${a.lvl}" style="display:block;width:100%;text-align:left" ${a.act?`data-act="${a.act}"`:`data-go="${a.go}"${a.of?` data-of="${a.of}"`:''}`}>${esc(a.txt)} ›</button>`).join('')}</div>`:'<div class="alert ok">✅ 지금 내 차례인 결재 · 검수 · 결제가 없어요</div>')+
   (has('final')&&by('final').length?`<button class="btn" style="width:100%;margin-bottom:12px;padding:13px" data-act="finalView">👨‍⚕️ 결재하기 (${by('final').length}건)</button>`:'')+
@@ -699,6 +735,7 @@ function vSettings(){
   return hdr('설정',esc(orgName()))+`
   <div class="card"><h2>📣 다른 사람에게 소개하기</h2><p class="muted" style="margin:0 0 8px">다른 병원 · 상담소의 행정 담당자에게 앱 주소 · QR · 소개글을 카톡 · 문자 · 메일로 보내요. 내 기록은 담기지 않아요.</p>${window.MShare?MShare.button('purchase','#2F5D50'):''}</div>
   <div class="card"><h2>내 정보</h2><label class="f">이름</label><input data-myname value="${esc(me.name||'')}">
+   <label class="f">입사일 <small class="muted">연차 자동 계산용</small></label><input type="date" data-myhire value="${esc(me.hire||'')}">
    <label class="f">휴대폰 <small class="muted">관리자 · 결재 담당만 볼 수 있어요</small></label><input data-myphone type="tel" inputmode="tel" value="${esc(me.phone||'')}" placeholder="010-0000-0000">
    <div class="row w" style="margin-top:8px">${roleBadges(me.roles)}</div><p class="muted" style="font-size:13px;margin-top:6px">${esc(AUTH.email||'')} ${ST.mode==='local'?'· 기기 전용 시험 모드':''}</p>
    ${ST.mode==='local'?`<label class="f">시험용 — 내 역할 바꾸기</label><div class="row w">${['staff','mid','final','buyer','admin'].map(r=>`<button class="chip ${myRoles().includes(r)?'on':''}" data-testrole="${r}">${ROLES[r]}</button>`).join('')}</div>`:''}</div>
@@ -1860,6 +1897,11 @@ document.addEventListener('click',async e=>{
   if(d.delorder){const o=S.orders.find(x=>x.id===d.delorder)||{};askDel('이 주문을 지울까요?',`${SN(o.site)} · ${o.name||''} ${o.price?won(o.price):''}`,()=>{S.orders=S.orders.filter(x=>x.id!==d.delorder);save();toast('주문을 지웠어요')});return}
   if(d.dodel){const f=PENDING_DEL;PENDING_DEL=null;$('#modal').innerHTML='';if(f)f();render();return}
   if(d.delsv){const sv=S.surveys.find(x=>x.id===d.delsv)||{};askDel(`‘${sv.title||''}’ 수요조사를 지울까요?`,'수요조사만 지워지고, 이미 낸 수요는 남아요.',()=>{S.surveys=S.surveys.filter(x=>x.id!==d.delsv);save();toast('수요조사를 지웠어요')});return}
+  if(d.dutyset){const ds=d.ds,L={...DL(ds)},w=$('#offWhy');if(d.dutyset==='off'){L.off=true;L.extra=false;L.offWhy=w?w.value.trim():''}else if(d.dutyset==='on'){L.off=false;delete L.offWhy}else if(d.dutyset==='extra'){L.extra=true;L.off=false}else{L.extra=false}
+    putDuty(L);toast(d.dutyset==='off'?'💤 이 날 당직을 쉬어요 — 다음 당직 알림도 바뀌어요':d.dutyset==='extra'?'➕ 대체 당직을 넣었어요':'바꿨어요');dayManage(ds);return}
+  if(d.lvnew){leaveForm(d.lvnew);return}
+  if(d.lvedit){const l=(S.leaves||[]).find(x=>x.id===d.lvedit);if(l)leaveForm(l.start,l);return}
+  if(d.lvok||d.lvno){const l=(S.leaves||[]).find(x=>x.id===(d.lvok||d.lvno));if(!l)return;const {id,...rest}=l;ST.put(ORG,'leaves',id,{...rest,status:d.lvok?'ok':'no',decidedBy:S.me.id,decidedAt:new Date().toISOString()}).then(()=>toast(d.lvok?'✅ 승인했어요':'반려했어요'),()=>toast('권한이 없어요'));return}
   if(d.deldutyday){const ds=d.deldutyday;askDel(`${md(ds)} 당직 기록을 지울까요?`,'체크 · 당직자 · 인원 · 현금 준비 · 활동 기록지가 지워져요. 시간표는 남아요.',()=>{S.lunch=S.lunch.filter(x=>x.id!=='duty-'+ds);save();toast('당직 기록을 지웠어요')});return}
   if(d.saveorder!==undefined){
     const name=$('#fName').value.trim(),price=$('#fPrice').value;
@@ -1964,6 +2006,8 @@ document.addEventListener('click',async e=>{
     case 'logout':if(UNSUB)UNSUB();UNSUB=null;ORG=null;ready=false;await ST.signOut();break;
     case 'leave':if(!confirmLeave()){break}if(UNSUB)UNSUB();UNSUB=null;ORG=null;ready=false;S={me:null,org:null,members:[],requests:[],orders:[],surveys:[],lunch:[]};await ST.leaveOrg();view='setup';render();break;
     case 'joinOrg':{const nm=$('#jName').value.trim(),cd=$('#jCode').value.trim();if(!nm||!cd){toast('이름과 참여 코드를 넣어 주세요');return}t.disabled=true;try{ORG=await ST.joinOrg(cd,nm);listenOrg()}catch(err){t.disabled=false;toast(errMsg(err))}break}
+    case 'lvGuide':window.MLeave&&MLeave.guide('#2F5D50');break;
+    case 'dutyGo':$('#modal').innerHTML='';dutySel=d.ds;dutyEdit=false;view='duty';render();scrollTo(0,0);break;
     case 'dutyOpen':dutySel=null;dutyEdit=false;view='duty';render();scrollTo(0,0);break;
     case 'dutyEdit':dutyEdit=!dutyEdit;render();break;
     case 'dutySave':{const lines=($('#dutyText').value||'').split('\n').map(x=>x.trim()).filter(Boolean);
@@ -2018,6 +2062,7 @@ document.addEventListener('change',e=>{
   if(el.id==='auOver'&&autoPlan){autoPreview(autoPlan.title,autoPlan.days);return}
   if(el.id==='expDetail'){expDetail=el.checked;return}
   if(el.id==='rSv'){const s=S.surveys.find(x=>x.id===el.value);if(s&&s.site&&s.site!=='all')$('#fSite').value=s.site;return}
+  if(el.dataset.myhire!==undefined){const {id,...m}=S.me;ST.put(ORG,'members',id,{...m,hire:el.value}).then(()=>toast('💾 입사일을 저장했어요 — 연차가 계산돼요')).catch(()=>toast('저장하지 못했어요 (서버 규칙을 확인해 주세요)'));return}
   if(el.dataset.myphone!==undefined){const v=el.value.trim();const {id,...m}=S.me;ST.put(ORG,'members',id,{...m,phone:v}).then(()=>toast('💾 휴대폰 번호를 저장했어요')).catch(err=>toast(/permission/.test(String(err))?'서버 규칙 업데이트가 필요해요 (관리자에게 알려 주세요)':errMsg(err)));return}
   if(el.dataset.myname!==undefined){const v=el.value.trim();if(!v)return;const {id,...m}=S.me;ST.put(ORG,'members',id,{...m,name:v}).then(()=>toast('이름을 바꿨어요')).catch(err=>toast(errMsg(err)));return}
   if(el.dataset.org){S.org.name=el.value.trim()||orgName();save();toast('저장했어요');return}
