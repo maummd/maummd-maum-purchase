@@ -1171,13 +1171,20 @@ function hsdParseAll(text){const L=String(text||'').split(/\n+/).map(x=>x.trim()
     const pm=b.match(/^([\d,]{4,7})\s*원$/);if(pm&&a.length>=2&&a.length<=40&&!/원$/.test(a)&&!/^[\d,]+$/.test(a)){const k=nz(a);if(!seen.has(k)){seen.add(k);out.push({name:a,price:+pm[1].replace(/,/g,''),cat})}i++}}
   return out}
 // 읽은 글로 신메뉴 · 전체 메뉴 · 가격을 한 번에 반영 (앱 자동 · 붙여넣기 공용)
+const HSD_CAT_ALL=['신메뉴','스페셜','프리미엄','사각도시락','보울도시락','단품/실속반찬','스낵/치킨/디저트'],HSD_CAT_DEF=['신메뉴','스페셜','프리미엄','사각도시락','보울도시락'];
+const hsdCats=c=>c.hsdCats||HSD_CAT_DEF;
+// 이름이 조금 달라도(띄어쓰기 · 돈가스/돈까스 · 오타) 한솥 메뉴와 짝지어요
+const hG=x=>nz(x).replace(/까스/g,'가스').replace(/[()（）]/g,'');
+function hSim(a,b){a=hG(a);b=hG(b);if(a===b)return 1;const bg=s=>{const o=[];for(let i=0;i<s.length-1;i++)o.push(s.slice(i,i+2));return o};const A=bg(a),B=bg(b);if(!A.length||!B.length)return 0;let n=0;const R=[...B];A.forEach(x=>{const i=R.indexOf(x);if(i>=0){n++;R.splice(i,1)}});return 2*n/(A.length+B.length)}
+function hsdMatch(name,all){let best=null,bs=0;for(const x of all){if(Math.abs(hG(x.name).length-hG(name).length)>2)continue;const v=hSim(name,x.name);if(v>bs){bs=v;best=x}}return bs>=0.75?best:null}
 function hsdApply(t,manual,items){t=String(t||'').replace(/\n[ \t]*가격\s*[:：]?[ \t]*\n/g,'\n').replace(/^[ \t]*(NEW|BEST|HOT|close)[ \t]*$/gim,'');let r=hsdParse(t);{const nw=(items||[]).filter(x=>/^\d{1,2}\s*월\s*신메뉴$/.test(x.sub||''));if(nw.length){const mon=+nw[0].sub.match(/\d+/)[0],now=new Date();let y=now.getFullYear();if(mon===1&&now.getMonth()===11)y++;if(mon===12&&now.getMonth()===0)y--;const mo=`${y}-${String(mon).padStart(2,'0')}`;r={month:mo,items:nw.map(x=>({name:x.name,price:x.price,month:mo}))}}}
   const all=(items&&items.length>=30)?[...new Map([...items].sort((x,y)=>(x.cat!=='신메뉴')-(y.cat!=='신메뉴')).map(x=>[nz(x.name),x])).values()]:hsdParseAll(t),c=LC();if(!c)return;const msg=[];
   if(r&&r.items.length){const old=c.hsdAuto||{};if(!(old.month===r.month&&JSON.stringify(old.items)===JSON.stringify(r.items))){c.hsdAuto={month:r.month,items:r.items,at:new Date().toISOString()};msg.push(`🆕 ${+r.month.slice(5)}월 신메뉴 ${r.items.length}개`)}}
-  if(all.length>=5){let pc=0;const G=x=>nz(x).replace(/까스/g,'가스').replace(/[()（）]/g,'');(c.menus||[]).forEach(m=>{const h=all.find(x=>G(x.name)===G(m.name));if(h){if(h.cat)m.cat=h.cat;if(h.sub)m.sub=h.sub;if(+h.price&&+m.price!==+h.price){m.price=+h.price;pc++}}});
+  if(all.length>=5){let pc=0;const G=x=>nz(x).replace(/까스/g,'가스').replace(/[()（）]/g,'');(c.menus||[]).forEach(m=>{const h=all.find(x=>G(x.name)===G(m.name))||hsdMatch(m.name,all);if(h){m.hsd=h.name;if(h.cat)m.cat=h.cat;if(h.sub)m.sub=h.sub;if(+h.price&&+m.price!==+h.price){m.price=+h.price;pc++}}});
     // 한솥 메뉴판을 그대로 배워 우리 메뉴 목록에 자동으로 넣어요 (도시락 종류만 · 소스 · 반찬 · 스낵은 빼고)
     if(items&&items.length>=30){const have=new Set((c.menus||[]).map(m=>G(m.name)));let add=0;
-      all.filter(x=>/^(사각도시락|보울도시락|스페셜|프리미엄|신메뉴)$/.test(x.cat||'')&&!have.has(G(x.name))).forEach(x=>{c.menus.push({name:x.name,price:+x.price||0,src:'hsd',cat:x.cat,sub:x.sub||''});have.add(G(x.name));add++});
+      const known=new Set((c.menus||[]).map(m=>G(m.hsd||m.name)));
+      all.filter(x=>hsdCats(c).includes(x.cat||'')&&!have.has(G(x.name))&&!known.has(G(x.name))).forEach(x=>{c.menus.push({name:x.name,price:+x.price||0,src:'hsd',cat:x.cat,sub:x.sub||''});have.add(G(x.name));add++});
       if(add)msg.push(`메뉴 ${add}개 새로 배움`)}
     const have=new Set((c.menus||[]).map(m=>nz(m.name))),fresh=all.filter(x=>!have.has(nz(x.name)));c.hsdCatalog={at:new Date().toISOString(),items:all};
     if(pc)msg.push(`가격 ${pc}개 바뀜`);msg.push(`한솥 전체 메뉴 ${all.length}개 확인${fresh.length?` · 우리 목록에 없는 메뉴 ${fresh.length}개`:''}`)}
@@ -1337,7 +1344,12 @@ function lunchSettings(c){
   ${prefsCard(c)}
   ${lmCard(c)}
   ${hsdSyncCard(c)}
-  <div class="card"><h2>🍽 메뉴 · 가격</h2>${menuGroups(c)}
+  <div class="card"><h2>🍽 메뉴 · 가격</h2>
+   <div style="background:var(--soft,#F3F6F4);border-radius:12px;padding:10px;margin:0 0 10px"><b>🤖 한솥 메뉴 · 가격 자동으로 넣기</b>
+    <p class="muted" style="margin:4px 0 6px;font-size:13px">한솥 홈페이지 메뉴판을 읽어 고른 종류의 메뉴와 가격을 자동으로 채워요. 이름이 조금 다른 메뉴(띄어쓰기 · 돈가스/돈까스)도 알아서 짝지어 가격을 맞춰요. 매일 아침 저절로도 해요.</p>
+    <div class="row w" style="gap:6px;margin-bottom:8px">${HSD_CAT_ALL.map(k=>`<button class="chip ${hsdCats(c).includes(k)?'on':''}" data-hcat="${esc(k)}" style="${hsdCats(c).includes(k)?'background:var(--brand,#2F6B4F);color:#fff':''}">${hsdCats(c).includes(k)?'✓ ':''}${esc(k)}</button>`).join('')}</div>
+    <button class="btn" data-act="hsdFetch" style="width:100%">🤖 지금 자동으로 넣기</button></div>
+   ${menuGroups(c)}
    <details style="margin-top:10px"><summary style="cursor:pointer">✏️ 직접 고치기 (한 줄에 하나: 메뉴 | 가격)</summary>
    <textarea id="lcMenus" style="min-height:200px">${esc(c.menus.map(m=>`${m.name} | ${+m.price||''}`).join('\n'))}</textarea>
    </details>
@@ -1973,6 +1985,7 @@ document.addEventListener('click',async e=>{
   if(d.aumonth){const [y,m]=d.aumonth.split('-').map(Number);const days=[];for(let i=1;i<=new Date(y,m,0).getDate();i++){const x=new Date(y,m-1,i);days.push(ymd(x))}autoPreview(`${y}년 ${m}월`,days);return}
   if(d.hsdadd){const [n,pr]=d.hsdadd.split('|');const c=LC();if((c.menus||[]).some(m=>nz(m.name)===nz(n)))return;c.menus.push({name:n,price:+pr||0});save();render();toast(`➕ ${n} ${won(+pr||0)}을 메뉴에 넣었어요`);return}
   if(d.fixday!==undefined){fixDaySheet(+d.fixday);return}
+  if(d.hcat!==undefined){const c=LC(),k=d.hcat,cur=[...hsdCats(c)];c.hsdCats=cur.includes(k)?cur.filter(x=>x!==k):[...cur,k];save();render();toast(c.hsdCats.includes(k)?`${k} 메뉴도 넣어요 — [지금 자동으로 넣기]`:`${k}는 새로 넣지 않아요 (이미 있는 메뉴는 그대로)`);return}
   if(d.prange!==undefined){const [a,b]=d.prange.split('|');$('#lcPmin').value=+a||'';$('#lcBudget').value=+b||'';toast('가격대를 골랐어요 — 아래 [저장]을 눌러 주세요');return}
   if(d.fixrare!==undefined){const c=LC(),w=d.fixrare,r={...((c.dayFix||{})[w]||{})};if(!r.kw)return;r.rare=($('#fixRare').value||'').trim();r.rareDays=+$('#fixRareDays').value||45;if(!r.rare){delete r.rare;delete r.rareDays}c.dayFix={...(c.dayFix||{}),[w]:r};save();$('#modal').innerHTML='';render();toast(r.rare?`📌 ${DOWK[w]}요일에 ${r.rare}를 ${r.rareDays}일에 한 번쯤 넣어요`:'가끔 메뉴를 뺐어요');return}
   if(d.fixset!==undefined){const [w,k0]=d.fixset.split('|');let k=k0;if(k==='__own'){k=($('#fixOwn').value||'').trim();if(!k){toast('메뉴 이름에 들어가는 말을 적어 주세요');return}}
