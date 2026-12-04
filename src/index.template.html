@@ -1706,13 +1706,15 @@ function refreshFuture(){const t=today();let n=0;S.lunch.forEach(d=>{if(d.id&&d.
 function shParsePages(pages){
   // pages: [{items:[{s,x,y,w}]}]  y: 위가 큼
   const out=[];
-  const HDR=/^\s*(\d{1,2})\s*\/\s*(\d{1,2})\s*\(\s*[월화수목금토일]\s*\)\s*(?::\s*[\d+\s]*)?$/;
+  const HDR=/^\s*(\d{1,2})\s*[\/.]\s*(\d{1,2})\s*(?:[(\[{]\s*[월화수목금토일]\s*[)\]}]?|[월화수목금토일])\s*(?::\s*[\d+\s]*)?$/;
   for(const pg of pages){
     const items=pg.items.filter(i=>i.s.trim());
     const text=shLines(items).join('\n').replace(/([가-힣])[ \t]+(?=[가-힣])/g,'$1');
     const tm=text.match(/\[([^\]]+)\]\s*(\d{4})\s*\.\s*(\d{1,2})\s*\/\s*(\d{1,2})\s*~\s*(\d{1,2})\s*\/\s*(\d{1,2})\s*(.*?)\s*주문표(?:\s*\/\s*([\d-]+))?/);
-    if(!tm)continue;
-    const [,orgName,yy,sm,,em]=tm;const store=tm[7].replace(/\s*\(\s*/g,'(').replace(/\s*\)\s*/g,')').replace(/\s+/g,' ').trim(),storePhone=tm[8]||'';
+    // 제목 줄을 못 읽어도(사진 글자 인식) 날짜 칸이 3개 이상 보이면 계속 읽어요
+    let tmx=tm;if(!tmx){const hh=shTokens(items).filter(t=>HDR.test(t.s));if(hh.length<3)continue;const sm0=+hh[0].s.match(/\d+/)[0],now=new Date();let y0=now.getFullYear();if(sm0===12&&now.getMonth()<2)y0--;if(sm0<3&&now.getMonth()>9)y0++;
+      const st0=(lStores(LC()||{})[0]||{}).name||'';tmx=[null,(LC()||{}).orgName||'',String(y0),String(sm0),'','','',st0,''];}
+    const [,orgName,yy,sm,,em]=tmx;const store=String(tmx[7]||'').replace(/\s*\(\s*/g,'(').replace(/\s*\)\s*/g,')').replace(/\s+/g,' ').trim(),storePhone=tmx[8]||'';
     const base=+((text.match(/기본\s*개수는\s*(\d+)\s*개/)||[])[1]||0);
     const centerPhone=((text.match(/전화\s*\)\s*(\d{2,3}\s*[-–]\s*\d{3,4}\s*[-–]\s*\d{4})/)||[])[1]||'').replace(/\s/g,'').replace(/–/g,'-');
     // 머리글(날짜) 찾기: '11/16' 와 '(월)'이 따로 떨어진 경우도 합치기
@@ -1768,10 +1770,28 @@ function loadReader(){if(window.MReader)return Promise.resolve(window.MReader);r
 // 사진 글자 인식이 틀린 메뉴 이름을 메뉴 목록의 가장 비슷한 이름으로 바로잡기
 function fixOcrDay(d,menus){if(!d.lines)return d;const L=d.lines.map(l=>{const n=l.name.replace(/[^가-힣a-zA-Z0-9 ]/g,'').trim();if(!/[가-힣]{2,}/.test(n))return null;const c=MReader.closest(n,menus,0.45);return {...l,name:c||n}}).filter(Boolean);
   if(!L.length)return {...d,off:true,note:'',lines:null,menu:''};return {...d,lines:L,menu:L[0].name}}
+// 사진 글자 인식으로 표를 못 찾으면 AI(구글 Gemini)에게 사진을 보여 주고 날짜별로 받아 적어요
+async function shAiRead(f){const b64=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=no;r.readAsDataURL(f)});
+  const t=await MAI.ask(`이 사진은 도시락 주문표예요. 표의 날짜 칸마다 적힌 내용을 아래 형식으로만 적어 주세요. 다른 말은 쓰지 마세요.
+제목: (표 맨 위 제목 그대로)
+년도: (예: 2026)
+기본: (기본 개수 숫자, 모르면 0)
+그리고 날짜 칸 하나에 한 줄씩:
+M/D: 메뉴 수량 + 메뉴 수량
+- 주문 안 하는 날(X · 휴일)은 "M/D: X"
+- 수량이 없으면 메뉴 이름만
+- 사람 이름은 적지 마세요`,{extra:{parts:[{inline_data:{mime_type:f.type||'image/jpeg',data:b64}}]}});
+  const L=t.split('\n').map(x=>x.trim()).filter(Boolean),yr=+((t.match(/년도\s*[:：]\s*(\d{4})/)||[])[1]||new Date().getFullYear()),base=+((t.match(/기본\s*[:：]\s*(\d+)/)||[])[1]||0),title=((t.match(/제목\s*[:：]\s*(.+)/)||[])[1]||'');
+  const days=[];let prevM=0,y=yr;L.forEach(l=>{const m=l.match(/^(\d{1,2})\s*[\/.]\s*(\d{1,2})\s*(?:\([^)]*\))?\s*[:：]\s*(.*)$/);if(!m)return;const mo=+m[1];if(prevM&&mo<prevM&&prevM-mo>6)y++;prevM=mo;
+    const ds=`${y}-${String(mo).padStart(2,'0')}-${String(+m[2]).padStart(2,'0')}`;days.push({date:ds,...shParseCell(m[3].replace(/^없음$/,'X'))})});
+  if(!days.length)return [];days.sort((a,b)=>a.date.localeCompare(b.date));
+  const sm=title.match(/\]\s*\d{4}\s*\.\s*[\d\/\s~]+(.*?)\s*주문표/);
+  return [{orgName:((title.match(/\[([^\]]+)\]/)||[])[1]||'').trim(),store:(sm&&sm[1].trim())||((lStores(LC()||{})[0]||{}).name||''),storePhone:'',centerPhone:'',base,from:days[0].date,to:days[days.length-1].date,days,ai:true}]}
 async function importSheetFile(f){
   const MR=await loadReader();const R=await MR.read(f,t=>{const pe=document.getElementById('shProg');if(pe)pe.textContent=t});
-  const res=shParsePages(R.pages).filter(p=>p.days.length);
-  if(!res.length)throw new Error(R.ocr?'사진에서 주문표 모양을 찾지 못했어요. 표 전체가 나오게, 밝은 곳에서 똑바로 찍어 주세요 (제목 줄과 날짜 칸이 보여야 해요)':'주문표 모양을 찾지 못했어요. 제목에 "[기관] 2026. 11/16 ~ 12/4 ○○ 주문표"와 날짜 칸 "11/16 (월)"이 있는 파일인지 확인해 주세요');
+  let res=shParsePages(R.pages).filter(p=>p.days.length);
+  if(!res.length&&R.ocr&&window.MAI&&MAI.has&&MAI.has()){const pe=document.getElementById('shProg');if(pe)pe.textContent='🤖 AI가 사진 속 주문표를 읽는 중… (10~30초)';try{res=await shAiRead(f)}catch(e){console.warn(e)}}
+  if(!res.length)throw new Error(R.ocr?'사진에서 주문표 모양을 찾지 못했어요. 표 전체가 나오게, 밝은 곳에서 똑바로 찍어 주세요 (제목 줄과 날짜 칸이 보여야 해요)'+(window.MAI&&MAI.has&&MAI.has()?'':' · ⚙️ 설정에서 🤖 AI 연결을 해 두면 이런 사진도 AI가 대신 읽어요 (무료)'):'주문표 모양을 찾지 못했어요. 제목에 "[기관] 2026. 11/16 ~ 12/4 ○○ 주문표"와 날짜 칸 "11/16 (월)"이 있는 파일인지 확인해 주세요');
   const menus=(LC()||{menus:[]}).menus.map(m=>m.name);
   res.forEach(p=>{p.ocr=!!R.ocr;if(R.ocr){p.store=MR.closest(p.store,lStores(LC()).map(x=>x.name),0.5)||p.store.replace('한솔','한솥');p.days=p.days.map(d=>fixOcrDay(d,menus))}
     p.days.forEach(d=>{if(d.lines&&d.lines.length===1&&!d.lines[0].qty&&p.base)d.lines[0].qty=p.base})});
@@ -2287,7 +2307,7 @@ const IS_WEB=!window.AdminAndroid,WEB_URL='https://maummd.github.io/purchase/';
 function webCard(){if(!IS_WEB||matchMedia('(display-mode: standalone)').matches)return '';
   return `<div class="card"><h2>📲 홈 화면에 추가</h2><p class="muted" style="font-size:12.5px">설치 없이 이 주소로 바로 써요. 홈 화면에 추가하면 앱처럼 아이콘이 생겨요.<br>안드로이드: 크롬 메뉴(⋮) → ‘홈 화면에 추가’ · 아이폰: 사파리 공유 → ‘홈 화면에 추가’</p>${_ip?'<button class="btn" style="margin-top:8px" data-act="pwaInstall">홈 화면에 추가</button>':''}</div>`}
 window.nuBack=function(){if($('#modal').innerHTML){closeModal();return true}const T=tabs();if(ORG&&view!==T[0][0]){view=T[0][0];render();scrollTo(0,0);return true}return false};
-window.__test={autoPreview,aiMenuPlan,LUNCH_DEFAULT,sheetImage,changesSms,sheetChanges,autoFill,rankDay,autoCtx,parsePrefs,shParsePages,shParseCell,importSheetFile,planDay,parseLunchRules,lunchSheetDoc,lunchServeDoc,S:()=>S,buildReminders,myQueue,monthDoc,handoverDoc,bizValid,sha};
+window.__test={shAiRead,autoPreview,aiMenuPlan,LUNCH_DEFAULT,sheetImage,changesSms,sheetChanges,autoFill,rankDay,autoCtx,parsePrefs,shParsePages,shParseCell,importSheetFile,planDay,parseLunchRules,lunchSheetDoc,lunchServeDoc,S:()=>S,buildReminders,myQueue,monthDoc,handoverDoc,bizValid,sha};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(payPending)onReturn();syncReminders()}});
 </script>
 </body></html>
