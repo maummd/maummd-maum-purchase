@@ -1135,7 +1135,7 @@ function planDay(ds,dd){
   const notes=R.notes.filter(n=>ruleHit(n.match,d.menu)).map(n=>n.note);
   return {d,assign,lines:arr,center:[...center.entries()],skip,shared,notes,total,count,unknown:arr.filter(l=>resolveItem(l.name).unknown)};
 }
-// 한솥 신메뉴: 6천원대는 하루 1개까지, 메인 메뉴 1개를 신메뉴로 바꿔요 (인원 수는 그대로)
+// 한솥 신메뉴: 6천원대 신메뉴를 개수 제한 없이 넣어요. 칩을 누를 때마다 메인 메뉴 1개가 신메뉴 1개로 바뀌어요 (인원 수는 그대로)
 const NEW_OK=p=>+p>=6000&&+p<7000;
 // 직접 더하고 뺀 수량 (회원 규칙 · 호불호 계산 위에 얹어요 → 규칙을 바꿔도 그대로 반영돼요)
 function adjLines(arr,d){Object.entries(d.adj||{}).forEach(([n,dv])=>{dv=+dv||0;if(!dv)return;const l=arr.find(x=>nz(x.name)===nz(n));
@@ -1145,7 +1145,6 @@ const newMenus=()=>((LC()||{}).newMenus||[]);
 const isNewCap=n=>newMenus().some(m=>nz(m.name)===nz(n)&&NEW_OK(m.price));
 const newInDay=pl=>pl?pl.lines.filter(l=>isNewCap(l.name)).reduce((a,l)=>a+l.qty,0):0;
 function pickNew(arr,d){if(!d.newPick||!arr.length)return;const m=newMenus().find(x=>x.name===d.newPick);if(!m)return;
-  if(arr.some(l=>isNewCap(l.name)&&l.qty>0))return; // 하루 1개까지
   const main=arr.find(l=>l.name!==m.name&&l.qty>0);if(!main)return;main.qty-=1;
   const ex=arr.find(l=>l.name===m.name);if(ex)ex.qty+=1;else arr.push({name:m.name,qty:1,price:+m.price||priceOf(m.name),isNew:true});
   for(let i=arr.length-1;i>=0;i--)if(arr[i].qty<=0)arr.splice(i,1)}
@@ -1171,7 +1170,7 @@ function sgEditor(c,ds){if(!sgDraft||sgDraft.ds!==ds)sgStart(ds);
    ${(lday(ds)||{}).fixed?`<div class="alert w" style="margin-top:8px;font-size:13.5px">📥 예전 주문표에서 가져온 수량이라 규칙 · 호불호가 반영되지 않아요. <button class="btn sm ghost" data-lrecalc="${ds}">규칙 · 호불호로 다시 계산</button></div>`:''}
    ${pl?`<label class="f">② 메뉴별 수량 <small class="muted">− ＋ 로 바꿔요</small></label><div class="sg-lines">${pl.lines.map(l=>{const df=l.qty-sq(l.name);return `<div class="sg-line"><span class="grow">${l.isNew||isNewCap(l.name)?'🆕 ':''}${esc(l.name)}${l.price?` <small class="muted">${won(l.price)}</small>`:''}${df&&dirty&&saved?` <small class="chg">${df>0?'+':''}${df}</small>`:''}</span><button class="qb" data-sgq="${esc(l.name)}|-1" aria-label="${esc(l.name)} 하나 빼기">−</button><b>${l.qty}</b><button class="qb" data-sgq="${esc(l.name)}|1" aria-label="${esc(l.name)} 하나 더">＋</button></div>`}).join('')}</div>
    <div class="sg-add"><select id="sgAddSel"><option value="">＋ 다른 메뉴 더 넣기…</option>${opt('')}</select><button class="btn sm" data-sgaddbtn="1">넣기</button></div>
-   <div class="sg-new"><b>🆕 신메뉴</b> <small class="muted">6천원대 · 하루 1개 · 메인 1개를 바꿔요</small><div class="row w" style="gap:6px;margin-top:6px">${ok.length?ok.map(m=>`<button class="chip ${newNow&&nz(newNow.name)===nz(m.name)?'on':''}" data-sgnew="${esc(m.name)}">${esc(m.name)} ${won(m.price)}</button>`).join(''):'<span class="muted" style="font-size:13px">6천원대 신메뉴가 없어요 — 아래 ‘🆕 한솥 신메뉴’에서 추가해요</span>'}${newNow?`<button class="chip" data-sgnew="">빼기</button>`:''}</div></div>
+   <div class="sg-new"><b>🆕 신메뉴</b> <small class="muted">6천원대 · 개수 제한 없음 · 누를 때마다 메인 1개 → 신메뉴 1개</small><div class="row w" style="gap:6px;margin-top:6px">${ok.length?ok.map(m=>{const q=pl?(pl.lines.find(l=>nz(l.name)===nz(m.name))||{}).qty||0:0;return `<button class="chip ${q?'on':''}" data-sgnew="${esc(m.name)}">＋ ${esc(m.name)} ${won(m.price)}${q?` · ${q}개`:''}</button>`}).join(''):'<span class="muted" style="font-size:13px">6천원대 신메뉴가 없어요 — 아래 ‘🆕 한솥 신메뉴’에서 추가해요</span>'}${newNow?`<button class="chip" data-sgnew="">신메뉴 모두 빼기</button>`:''}</div></div>
    ${(()=>{const P=parsePrefs(c.prefsText),ms=c.members.filter(p=>p.active!==false&&memoHtml(c,p.name,P));if(!ms.length)return '';const menu=dr.off?'':dr.menu,hit=ms.filter(p=>memoOf(c,p.name,P).dislike.some(k=>menu&&kwHit(menu,k)));
      return `<details class="sg-memo" ${hit.length?'open':''}><summary>📝 회원 호불호 메모 ${ms.length}명${hit.length?` · <b>오늘 메뉴 싫어함 ${hit.length}명</b>`:''}</summary>${ms.map(p=>`<div class="row" style="gap:6px;align-items:flex-start;padding:3px 0"><b style="min-width:52px">${esc(p.name)}</b>${memoHtml(c,p.name,P,menu)}</div>`).join('')}</details>`})()}
    ${swaps.length?`<details class="sg-sw"><summary>❤️ 호불호 · 규칙으로 바뀐 회원 ${swaps.length}명</summary>${swaps.map(a=>`<div class="${a.warn?'warn':''}">${esc(a.who)} → <b>${esc(a.skip?'안 먹음':a.name)}</b> <small class="muted">${esc(a.why||'')}</small></div>`).join('')}<button class="btn sm ghost" data-ltab="set" style="margin-top:6px">❤️ 호불호 고치러 가기</button></details>`:''}
@@ -1180,10 +1179,10 @@ function sgEditor(c,ds){if(!sgDraft||sgDraft.ds!==ds)sgStart(ds);
 function addNewMenu(n,pr,mo){const c=LC();c.newMenus=c.newMenus||[];if(c.newMenus.some(m=>nz(m.name)===nz(n))){toast('이미 있는 신메뉴예요');return}
   c.newMenus.push({name:n,price:pr,month:mo||today().slice(0,7)});
   const m=c.menus.find(x=>nz(x.name)===nz(n));if(m){if(!+m.price)m.price=pr}else c.menus.push({name:n,price:pr,src:'new'});
-  save();render();toast(`${n} ${won(pr)} 추가 — ${NEW_OK(pr)?'주문표 칸에서 하루 1개 넣을 수 있어요':'6천원대가 아니라 하루 1개 넣기는 안 돼요'}`)}
+  save();render();toast(`${n} ${won(pr)} 추가 — ${NEW_OK(pr)?'주문표 칸에서 원하는 만큼 넣을 수 있어요':'6천원대가 아니라 신메뉴 칩으로 바꾸기는 안 돼요 (＋ 다른 메뉴 더 넣기로는 가능)'}`)}
 function newMenuCard(c){const nm=newMenus(),have=new Set(nm.map(m=>nz(m.name))),sug=HSD_NEW_SUGGEST.filter(m=>!have.has(nz(m.name)));
-  return `<div class="card"><h2>🆕 한솥 신메뉴</h2><p class="muted" style="margin:0 0 8px">한솥은 달마다 신메뉴가 나와요. <b>6천원대</b> 신메뉴는 주문표 칸을 눌러 <b>하루 1개</b>씩 넣을 수 있어요 (메인 메뉴 1개를 바꿔서 인원 수는 그대로).</p>
-   ${nm.length?nm.map((m,i)=>`<div class="row" style="padding:6px 0;border-top:1px solid var(--line)"><span class="grow"><b>${esc(m.name)}</b> ${won(m.price)} ${NEW_OK(m.price)?'<span class="bd ok">6천원대 · 하루 1개</span>':'<span class="bd">6천원대 아님</span>'}${m.month?` <small class="muted">${+m.month.slice(5,7)}월</small>`:''}</span><button class="btn sm ghost" data-newdel="${i}" aria-label="지우기">🗑️</button></div>`).join(''):'<p class="muted">아직 넣은 신메뉴가 없어요.</p>'}
+  return `<div class="card"><h2>🆕 한솥 신메뉴</h2><p class="muted" style="margin:0 0 8px">한솥은 달마다 신메뉴가 나와요. <b>6천원대</b> 신메뉴는 주문표 칸을 눌러 <b>원하는 만큼</b>씩 넣을 수 있어요 (메인 메뉴 1개를 바꿔서 인원 수는 그대로).</p>
+   ${nm.length?nm.map((m,i)=>`<div class="row" style="padding:6px 0;border-top:1px solid var(--line)"><span class="grow"><b>${esc(m.name)}</b> ${won(m.price)} ${NEW_OK(m.price)?'<span class="bd ok">6천원대 · 제한 없이 넣기</span>':'<span class="bd">6천원대 아님</span>'}${m.month?` <small class="muted">${+m.month.slice(5,7)}월</small>`:''}</span><button class="btn sm ghost" data-newdel="${i}" aria-label="지우기">🗑️</button></div>`).join(''):'<p class="muted">아직 넣은 신메뉴가 없어요.</p>'}
    ${sug.length?`<p class="muted" style="margin:10px 0 4px;font-size:13px">이번 달 한솥 신메뉴 (공개된 정보 · 매장 가격 확인)</p><div class="row w" style="gap:6px">${sug.map(m=>`<button class="chip" data-newsug="${esc(m.name)}|${m.price}|${m.month}">＋ ${esc(m.name)} ${won(m.price)}</button>`).join('')}</div>`:''}
    <div class="row w" style="gap:6px;margin-top:10px"><input id="nmName" class="grow" placeholder="신메뉴 이름" style="min-width:140px"><input id="nmPrice" type="number" placeholder="가격" style="width:96px"><button class="btn sm" data-act="newAdd">추가</button></div>
    <button class="btn ghost" data-act="hsdOpen" style="width:100%;margin-top:8px">🔎 한솥 홈페이지에서 신메뉴 · 가격 보기</button></div>`}
@@ -1842,16 +1841,16 @@ document.addEventListener('click',async e=>{
   if(d.sgcancel){if(sgDraft)sgStart(sgDraft.ds);render();toast('되돌렸어요');return}
   if(d.sgoff!==undefined&&sgDraft){sgDraft.off=d.sgoff==='1';if(!sgDraft.off&&!sgDraft.menu){const pr=(lday(sgDraft.ds)||{}).menu;if(pr)sgDraft.menu=pr}render();return}
   if(d.sgq&&sgDraft){const k=d.sgq.lastIndexOf('|'),n=d.sgq.slice(0,k),dv=+d.sgq.slice(k+1);const pl=planDay(sgDraft.ds,sgDoc(sgDraft.ds));if(!pl)return;
-    if(dv>0&&isNewCap(n)&&newInDay(pl)>=1){toast('6천원대 신메뉴는 하루 1개까지예요');return}
     const l=pl.lines.find(x=>nz(x.name)===nz(n));if(dv<0&&(!l||l.qty<=0))return;
     sgDraft.adj[n]=(+sgDraft.adj[n]||0)+dv;if(!sgDraft.adj[n])delete sgDraft.adj[n];render();return}
   if(d.sgaddbtn&&sgDraft){const n=($('#sgAddSel')||{}).value;if(!n){toast('더 넣을 메뉴를 골라 주세요');return}const pl=planDay(sgDraft.ds,sgDoc(sgDraft.ds));
-    if(isNewCap(n)&&newInDay(pl)>=1){toast('6천원대 신메뉴는 하루 1개까지예요');return}
     sgDraft.adj[n]=(+sgDraft.adj[n]||0)+1;if(!sgDraft.adj[n])delete sgDraft.adj[n];render();toast(`${n} 1개를 더 넣었어요 — 💾 저장하기를 눌러 주세요`);return}
-  if(d.sgnew!==undefined&&sgDraft){const nm=d.sgnew,pl=planDay(sgDraft.ds,sgDoc(sgDraft.ds)),cur=pl?pl.lines.find(l=>isNewCap(l.name)):null;
-    Object.keys(sgDraft.adj).forEach(k=>{if(isNewCap(k)&&sgDraft.adj[k]>0)delete sgDraft.adj[k]});
-    if(!nm||(cur&&nz(cur.name)===nz(nm))){sgDraft.newPick=''}else{const m=newMenus().find(y=>y.name===nm);if(!m||!NEW_OK(m.price)){toast('6천원대 신메뉴만 하루 1개 넣을 수 있어요');return}sgDraft.newPick=nm}
-    render();return}
+  if(d.sgnew!==undefined&&sgDraft){const nm=d.sgnew,pl=planDay(sgDraft.ds,sgDoc(sgDraft.ds));if(!pl)return;
+    // 누를 때마다 메인(가장 많은 메뉴) 1개 → 신메뉴 1개. 개수 제한 없어요. 빼기는 ② 수량의 − 로 해요.
+    if(!nm){Object.keys(sgDraft.adj).forEach(k=>{if(isNewCap(k))delete sgDraft.adj[k]});sgDraft.newPick='';Object.keys(sgDraft.adj).forEach(k=>{if(sgDraft.adj[k]<0&&!isNewCap(k))delete sgDraft.adj[k]});render();toast('신메뉴를 모두 뺐어요');return}
+    const main=pl.lines.filter(l=>!isNewCap(l.name)&&l.qty>0).sort((a,b)=>b.qty-a.qty)[0];if(!main){toast('신메뉴로 바꿀 메인 메뉴가 없어요');return}
+    sgDraft.adj[main.name]=(+sgDraft.adj[main.name]||0)-1;if(!sgDraft.adj[main.name])delete sgDraft.adj[main.name];
+    sgDraft.adj[nm]=(+sgDraft.adj[nm]||0)+1;render();toast(`🆕 ${nm} 1개로 바꿨어요 (${main.name} −1)`);return}
   if(d.sgsave&&sgDraft){const ds=sgDraft.ds,x=lday(ds)||{id:'d-'+ds,date:ds,status:'plan'};
     if(!sgDraft.off&&!sgDraft.menu){toast('메인 메뉴를 골라 주세요');return}
     const nd={...x,date:ds,menu:sgDraft.off?(x.menu||''):sgDraft.menu,off:sgDraft.off,note:sgDraft.off?(x.off&&x.note?x.note:'주문 안 함'):(x.off?'':(x.note||'')),adj:{...sgDraft.adj},newPick:sgDraft.newPick||'',by:myName(),at:new Date().toISOString()};
