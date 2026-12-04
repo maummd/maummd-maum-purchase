@@ -365,6 +365,7 @@ function renderNav(){
 }
 function render(){syncSites();
   if(!ready&&view!=='auth'&&view!=='setup'&&view!=='gone')return;
+  if(ready&&!window.__hsdT&&canLunch()&&LC()){window.__hsdT=1;setTimeout(()=>hsdCloud(false),800)}
   const T=tabs().map(t=>t[0]);if(ORG&&S.me&&!['auth','setup','gone'].includes(view)&&!T.includes(view)&&!(view==='duty'&&isMgr()))view=T[0];
   renderNav();
   const V={duty:vDuty,lunch:vLunch,home:vHome,demand:vDemand,check:vCheck,order:vOrder,report:vReport,settings:vSettings,auth:vAuth,setup:vSetup,gone:vGone}[view]||vHome;
@@ -1173,10 +1174,10 @@ function hsdParseAll(text){const L=String(text||'').split(/\n+/).map(x=>x.trim()
 function hsdApply(t,manual,items){t=String(t||'').replace(/\n[ \t]*가격\s*[:：]?[ \t]*\n/g,'\n').replace(/^[ \t]*(NEW|BEST|HOT|close)[ \t]*$/gim,'');let r=hsdParse(t);{const nw=(items||[]).filter(x=>/^\d{1,2}\s*월\s*신메뉴$/.test(x.sub||''));if(nw.length){const mon=+nw[0].sub.match(/\d+/)[0],now=new Date();let y=now.getFullYear();if(mon===1&&now.getMonth()===11)y++;if(mon===12&&now.getMonth()===0)y--;const mo=`${y}-${String(mon).padStart(2,'0')}`;r={month:mo,items:nw.map(x=>({name:x.name,price:x.price,month:mo}))}}}
   const all=(items&&items.length>=30)?[...new Map([...items].sort((x,y)=>(x.cat!=='신메뉴')-(y.cat!=='신메뉴')).map(x=>[nz(x.name),x])).values()]:hsdParseAll(t),c=LC();if(!c)return;const msg=[];
   if(r&&r.items.length){const old=c.hsdAuto||{};if(!(old.month===r.month&&JSON.stringify(old.items)===JSON.stringify(r.items))){c.hsdAuto={month:r.month,items:r.items,at:new Date().toISOString()};msg.push(`🆕 ${+r.month.slice(5)}월 신메뉴 ${r.items.length}개`)}}
-  if(all.length>=5){let pc=0;const G=x=>nz(x).replace(/까스/g,'가스').replace(/[()（）]/g,'');(c.menus||[]).forEach(m=>{const h=all.find(x=>G(x.name)===G(m.name));if(h){if(h.cat)m.cat=h.cat;if(+h.price&&+m.price!==+h.price){m.price=+h.price;pc++}}});
+  if(all.length>=5){let pc=0;const G=x=>nz(x).replace(/까스/g,'가스').replace(/[()（）]/g,'');(c.menus||[]).forEach(m=>{const h=all.find(x=>G(x.name)===G(m.name));if(h){if(h.cat)m.cat=h.cat;if(h.sub)m.sub=h.sub;if(+h.price&&+m.price!==+h.price){m.price=+h.price;pc++}}});
     // 한솥 메뉴판을 그대로 배워 우리 메뉴 목록에 자동으로 넣어요 (도시락 종류만 · 소스 · 반찬 · 스낵은 빼고)
     if(items&&items.length>=30){const have=new Set((c.menus||[]).map(m=>G(m.name)));let add=0;
-      all.filter(x=>/^(사각도시락|보울도시락|스페셜|프리미엄|신메뉴)$/.test(x.cat||'')&&!have.has(G(x.name))).forEach(x=>{c.menus.push({name:x.name,price:+x.price||0,src:'hsd',cat:x.cat});have.add(G(x.name));add++});
+      all.filter(x=>/^(사각도시락|보울도시락|스페셜|프리미엄|신메뉴)$/.test(x.cat||'')&&!have.has(G(x.name))).forEach(x=>{c.menus.push({name:x.name,price:+x.price||0,src:'hsd',cat:x.cat,sub:x.sub||''});have.add(G(x.name));add++});
       if(add)msg.push(`메뉴 ${add}개 새로 배움`)}
     const have=new Set((c.menus||[]).map(m=>nz(m.name))),fresh=all.filter(x=>!have.has(nz(x.name)));c.hsdCatalog={at:new Date().toISOString(),items:all};
     if(pc)msg.push(`가격 ${pc}개 바뀜`);msg.push(`한솥 전체 메뉴 ${all.length}개 확인${fresh.length?` · 우리 목록에 없는 메뉴 ${fresh.length}개`:''}`)}
@@ -1185,11 +1186,18 @@ function hsdApply(t,manual,items){t=String(t||'').replace(/\n[ \t]*가격\s*[:�
 const hsdAll=()=>{const a=((LC()||{}).hsdAuto||{}).items||[],seen=new Set(a.map(m=>nz(m.name)));return [...a,...HSD_NEW_SUGGEST.filter(m=>!seen.has(nz(m.name)))]};
 let hsdBusy=false,hsdTried=false;
 // 매일 아침 서버(GitHub)가 한솥 메뉴 화면을 읽어 둔 파일 — 아이폰 · PC · 안드로이드 모두 자동 반영
-const HSD_JSON='https://maummd.github.io/hsd/menu.json';
+const HSD_JSON='https://maummd.github.io/hsd/menu.json',HSD_VER=2;
 async function hsdCloud(manual){const c=LC();if(!c)return false;if(manual)toast('🔄 한솥 메뉴 확인 중…');
   try{const r=await fetch(HSD_JSON+'?d='+today(),{cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();if(!j||!j.text)throw 0;
-    if(!manual&&c.hsdCatalog&&c.hsdCatalog.at>=j.at)return true;hsdApply(j.text,manual,j.items);const c2=LC();if(c2&&c2.hsdCatalog){c2.hsdCatalog.src=j.at;save()}return true}
+    if(!manual&&c.hsdCatalog&&c.hsdCatalog.src===j.at&&c.hsdCatalog.v===HSD_VER)return true;hsdApply(j.text,manual,j.items);const c2=LC();if(c2&&c2.hsdCatalog){c2.hsdCatalog.src=j.at;c2.hsdCatalog.v=HSD_VER;save();render()}return true}
   catch(e){if(window.AdminAndroid&&AdminAndroid.fetchHsd){hsdFetch(manual);return true}if(manual)toast('한솥 메뉴를 가져오지 못했어요 — 인터넷을 확인하거나 붙여넣기로 반영해 주세요');return false}}
+// 메뉴를 한솥 메뉴판 분류대로 보여줘요 (사각도시락 › 고기고기 · 모둠 · 더블 · 함박 …)
+const HSD_ORDER=['신메뉴','스페셜','프리미엄','사각도시락','보울도시락'];
+function menuGroups(c){const ms=(c.menus||[]).filter(m=>!NOT_MENU.test(m.name));if(!ms.length)return '<p class="muted">메뉴가 아직 없어요</p>';
+  const cats=[...HSD_ORDER.filter(k=>ms.some(m=>m.cat===k)),...[...new Set(ms.map(m=>m.cat).filter(k=>k&&!HSD_ORDER.includes(k)))],''].filter(k=>k===''?ms.some(m=>!m.cat):true);
+  return `<p class="muted" style="margin:0 0 6px">한솥 홈페이지 분류대로 정리했어요 · ${ms.length}개${(c.hsdCatalog||{}).src?` · 한솥 확인 ${esc(md((c.hsdCatalog.src||'').slice(0,10)))}`:''}</p>`+cats.map(k=>{const g=ms.filter(m=>(m.cat||'')===k),subs=[...new Set(g.map(m=>m.sub||''))];
+    return `<details ${k==='사각도시락'?'open':''} style="border-top:1px solid var(--line);padding:6px 0"><summary style="cursor:pointer;font-weight:700">${k==='사각도시락'?'🍱 ':''}${esc(k||'직접 넣은 메뉴 · 기타')} <small class="muted">${g.length}개</small></summary>
+      ${subs.map(sb=>`${sb&&sb!==k?`<p class="muted" style="margin:6px 0 2px;font-size:12.5px">${esc(sb)}</p>`:''}<div style="display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:14px">${g.filter(m=>(m.sub||'')===sb).map(m=>`<span>${esc(m.name)}</span><span class="muted">${+m.price?won(m.price):'-'}</span>`).join('')}</div>`).join('')}</details>`}).join('')}
 function hsdSyncCard(c){const cat=(c.hsdCatalog||{}).items||[],have=new Set((c.menus||[]).map(m=>nz(m.name))),fresh=cat.filter(x=>!have.has(nz(x.name))),app=!!(window.AdminAndroid&&AdminAndroid.fetchHsd);
   const groups=[...new Set(fresh.map(x=>x.cat||'기타'))];
   return `<div class="card"><h2>🔗 한솥 메뉴 자동 반영</h2><p class="muted" style="margin:0 0 8px">매일 아침 한솥 홈페이지(hsd.co.kr 메뉴)를 자동으로 읽어 <b>신메뉴 · 가격 · 없어진 메뉴</b>를 반영해요. 아이폰 · PC · 안드로이드 모두 앱을 열면 저절로 맞춰져요.${c.hsdCatalog?` 마지막 확인 ${esc(md(c.hsdCatalog.at.slice(0,10)))} · 메뉴 ${cat.length}개`:''}</p>
@@ -1329,8 +1337,10 @@ function lunchSettings(c){
   ${prefsCard(c)}
   ${lmCard(c)}
   ${hsdSyncCard(c)}
-  <div class="card"><h2>🍽 메뉴 · 가격</h2><p class="muted">한 줄에 하나: <b>메뉴 | 가격</b></p>
+  <div class="card"><h2>🍽 메뉴 · 가격</h2>${menuGroups(c)}
+   <details style="margin-top:10px"><summary style="cursor:pointer">✏️ 직접 고치기 (한 줄에 하나: 메뉴 | 가격)</summary>
    <textarea id="lcMenus" style="min-height:200px">${esc(c.menus.map(m=>`${m.name} | ${+m.price||''}`).join('\n'))}</textarea>
+   </details>
    <label class="f">대체 메뉴 이름 → 실제 주문 메뉴 (한 줄에 하나: <b>대체 = 메뉴</b>)</label><textarea id="lcAlias" style="min-height:90px">${esc((c.alias||[]).map(a=>a[0]+' = '+a[1]).join('\n'))}</textarea>
    <label class="f">센터에서 따로 준비하는 것 (주문하지 않음, 쉼표로)</label><input id="lcCenter" value="${esc((c.centerItems||[]).join(', '))}">
    <button class="btn sm" style="margin-top:8px" data-act="lcMenusSave">메뉴 저장</button></div>
@@ -2117,7 +2127,7 @@ document.addEventListener('click',async e=>{
     case 'lunchCopyPrev':{const days=lunchPeriod(),n=lunchWeeks().length*7;let c=0;days.forEach(ds=>{if(lday(ds)&&(lday(ds).menu||lday(ds).off))return;const x=new Date(ds+'T00:00');x.setDate(x.getDate()-n);const p=lday(ymd(x));if(p&&(p.menu||p.off)){S.lunch.push({id:'d-'+ds,date:ds,menu:p.menu,off:p.off,note:p.off?p.note:'',guests:p.guests||0,status:'plan'});c++}});save();render();toast(c?`${c}일 메뉴를 가져왔어요 (이미 정한 날은 그대로)`:'가져올 메뉴가 없어요');break}
     case 'lcStoresSave':{const c=LC();c.stores=$('#lcStores').value.split('\n').map(x=>x.split('|').map(y=>y.trim())).filter(a=>a[0]).map(([name,phone,mobile,mobileName,note])=>({name,phone:phone||'',mobile:mobile||'',mobileName:mobileName||'',note:note||''}));const cur=c.stores.find(x=>x.name===c.store);if(cur){c.storePhone=cur.phone}save();render();toast('업체 목록을 저장했어요');break}
     case 'lcMembersSave':{const c=LC(),old=Object.fromEntries(c.members.map(m=>[m.name,m]));c.members=$('#lcMembers').value.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>{const n=x.replace(/^-\s*/,'');return {...(old[n]||{}),name:n,active:!x.startsWith('-')}});save();render();toast('회원 명단을 저장했어요');break}
-    case 'lcMenusSave':{const c=LC();c.menus=$('#lcMenus').value.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>{const [n,p]=x.split('|').map(y=>(y||'').trim());return {name:n,price:+String(p||'').replace(/[^\d]/g,'')||0}});
+    case 'lcMenusSave':{const c=LC(),oldM=new Map((c.menus||[]).map(m=>[nz(m.name),m]));c.menus=$('#lcMenus').value.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>{const [n,p]=x.split('|').map(y=>(y||'').trim()),o=oldM.get(nz(n))||{};return {...o,name:n,price:+String(p||'').replace(/[^\d]/g,'')||0}});
       c.alias=$('#lcAlias').value.split('\n').map(x=>x.split('=').map(y=>y.trim())).filter(a=>a[0]&&a[1]);c.centerItems=$('#lcCenter').value.split(',').map(x=>x.trim()).filter(Boolean);save();render();toast('메뉴를 저장했어요');break}
     case 'lcRulesSave':{const c=LC();c.rulesText=$('#lcRules').value;refreshFuture();const r=parseLunchRules(c.rulesText);save();render();toast(`규칙 ${r.rules.length}개 · 0.5+0.5 ${r.pairs.length}쌍을 읽었어요`);break}
     case 'pwaInstall':if(_ip){_ip.prompt();_ip=null}break;
