@@ -1243,6 +1243,7 @@ function vLunch(){
    <div class="row w" style="margin-top:8px"><button class="btn sm" data-lday="${t}">인원 · 메뉴 확인</button><button class="btn sm" data-latt="${t}" style="background:#12A36B">📷 출석부로 인원 맞추기</button><button class="btn sm ghost" data-lmsg="${t}">주문 문자</button><button class="btn sm ghost" data-lserve="${t}">배식표</button></div></div>`:''}
   <div class="lt-period"><button class="lt-nav" data-lnav="-1" aria-label="이전 기간">‹</button><div class="grow"><b>${md(first)} ~ ${md(last)}</b><span>${+c.weeks||3}주 · 주문 ${n}일 · ${won(cost)}</span></div><button class="lt-nav" data-lnav="1" aria-label="다음 기간">›</button></div>
   ${canLunch()?`<div class="lt-days"><span class="lt-dl">주문 요일 <small style="font-weight:500;color:#8A938E">누르면 켜고 꺼요</small></span>${[1,2,3,4,5,6,0].map(w=>`<button class="lt-day ${od.includes(w)?'on':''} ${w===6?'sat':w===0?'sun':''}" data-auday="${w}" aria-pressed="${od.includes(w)}">${DOWK[w]}</button>`).join('')}</div>`:''}
+  ${canLunch()?`<div class="lt-days" style="flex-wrap:wrap"><span class="lt-dl">📌 요일 고정 메뉴 <small style="font-weight:500;color:#8A938E">누르면 바꿔요</small></span>${od.map(w=>{const r=(c.dayFix||{})[w];return `<button class="lt-day ${r?'on':''}" data-fixday="${w}" style="width:auto;padding:0 10px">${DOWK[w]}${r?` · ${esc(r.kw==='도련님'?'🍱 도련님':r.kw)}`:''}</button>`}).join('')}${Object.keys(c.dayFix||{}).length?`<button class="btn sm" data-act="fixApply" style="margin-left:4px">📌 규칙대로 메뉴 바꾸기</button>`:''}</div>`:''}
   ${sheetGrid(c,weeks,t)}
   ${canLunch()?newMenuCard(c):''}
   <div class="row w" style="margin-bottom:12px;gap:8px"><button class="btn grow" data-act="lunchSheet">📄 주문표 PDF</button>${canLunch()?`<button class="btn ghost grow" data-ltab="sms">✉️ 업체에 문자</button>`:''}</div>
@@ -1433,6 +1434,17 @@ function candMenus(c){const ex=(c.autoExclude||[]).map(nz),last=lastSeenMap(),yr
 const DAYFIX_KINDS=[['도련님','🍱 도련님 (사각 도시락)'],['마요','마요'],['덮밥','덮밥'],['볶음밥','볶음밥'],['비빔밥','비빔밥'],['카레','카레'],['치킨','치킨'],['돈가스','돈가스'],['제육','제육']];
 const dayFix=(c,ds)=>{const w=new Date(ds+'T00:00').getDay();const r=((c||LC()||{}).dayFix||{})[w];return r&&r.kw?r:null};
 const fixHit=(menu,r)=>String(r.kw).split(/[,·\/]/).map(x=>nz(x.trim())).filter(Boolean).some(k=>nz(menu).includes(k));
+// 요일 고정 고르기 창 · 규칙대로 지금 바꾸기
+function fixDaySheet(w){const c=LC(),r=(c.dayFix||{})[w]||{};
+  modal(`<h3>📌 ${DOWK[w]}요일 고정 메뉴</h3><p class="muted">고르면 자동 추천 · AI 추천이 ${DOWK[w]}요일엔 이 종류만 골라요. [규칙대로 메뉴 바꾸기]를 누르면 이미 정한 날도 바꿔요.</p>
+   <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0">${[['','자유 (고정 안 함)'],...DAYFIX_KINDS].map(([k,t])=>`<button class="btn ${(r.kw||'')===k?'':'ghost'}" data-fixset="${w}|${esc(k)}">${esc(t)}</button>`).join('')}</div>
+   <label class="f">직접 적기 (메뉴 이름에 들어가는 말 · 쉼표로 여러 개)</label><div class="row" style="gap:6px"><input id="fixOwn" class="grow" value="${esc(r.kw&&!DAYFIX_KINDS.some(([k])=>k===r.kw)?r.kw:'')}" placeholder="예: 도련님, 고기고기"><button class="btn" data-fixset="${w}|__own">저장</button></div>
+   <button class="btn ghost" data-act="closeModal" style="width:100%;margin-top:10px">닫기</button>`)}
+function fixApply(){const c=LC(),t=today(),ctx=autoCtx();let n=0,miss=0;
+  lunchPeriod().forEach(ds=>{if(ds<t)return;const fx=dayFix(c,ds);if(!fx)return;const d=lday(ds);if(d&&(d.off||(d.status&&d.status!=='plan')))return;if(d&&d.menu&&fixHit(d.menu,fx))return;
+    const best=rankDay(ds,ctx).find(x=>fixHit(x.menu,fx));if(!best){miss++;return}
+    const x=d||{id:'d-'+ds,date:ds,status:'plan'};x.menu=best.menu;x.off=false;const i=S.lunch.findIndex(y=>y.id===x.id);if(i<0)S.lunch.push(x);else S.lunch[i]=x;ctx.used.push({date:ds,menu:best.menu});n++});
+  save();render();toast(n?`📌 ${n}일을 규칙대로 바꿨어요${miss?` · ${miss}일은 맞는 메뉴가 없어요(메뉴 · 가격에 추가)`:''}`:(miss?'규칙에 맞는 메뉴가 메뉴 목록에 없어요 — ⚙️ 메뉴 · 가격에 추가해 주세요':'이미 모두 규칙대로예요'))}
 function scoreMenu(menu,ds,ctx){
   const c=LC(),R=LR(),P=ctx.prefs,why=[];let sc=0;
   {const fx=dayFix(c,ds);if(fx){if(fixHit(menu,fx)){sc+=4;why.push(`📌 ${DOWK[new Date(ds+'T00:00').getDay()]}요일 ${fx.kw}`)}else{sc-=100;why.push(`${DOWK[new Date(ds+'T00:00').getDay()]}요일은 ${fx.kw} 고정`)}}}
@@ -1860,6 +1872,9 @@ document.addEventListener('click',async e=>{
   if(d.lreco){$('#ldReco').innerHTML=dayRecoHtml(d.lreco);return}
   if(d.reco){$('#ldMenu').value=d.reco;$('#ldOffNote').value='';toast(`‘${d.reco}’ — 저장을 눌러 주세요`);return}
   if(d.aumonth){const [y,m]=d.aumonth.split('-').map(Number);const days=[];for(let i=1;i<=new Date(y,m,0).getDate();i++){const x=new Date(y,m-1,i);days.push(ymd(x))}autoPreview(`${y}년 ${m}월`,days);return}
+  if(d.fixday!==undefined){fixDaySheet(+d.fixday);return}
+  if(d.fixset!==undefined){const [w,k0]=d.fixset.split('|');let k=k0;if(k==='__own'){k=($('#fixOwn').value||'').trim();if(!k){toast('메뉴 이름에 들어가는 말을 적어 주세요');return}}
+    const c=LC();c.dayFix={...(c.dayFix||{})};if(k)c.dayFix[w]={kw:k};else delete c.dayFix[w];save();$('#modal').innerHTML='';render();toast(k?`📌 ${DOWK[w]}요일은 ${k} — [규칙대로 메뉴 바꾸기]로 이미 정한 날도 바꿀 수 있어요`:`${DOWK[w]}요일 고정을 풀었어요`);return}
   if(d.auday){const c=LC();let a=orderDays(c).slice();const w=+d.auday;if(a.includes(w)&&a.length===1){toast('주문 요일은 하루 이상 있어야 해요');return}a=a.includes(w)?a.filter(x=>x!==w):[...a,w].sort((p,q)=>((p+6)%7)-((q+6)%7));c.orderDays=a;save();render();scrollTo(0,y);toast(`주문 요일: ${a.map(x=>DOWK[x]).join(' · ')}`);return}
   if(d.lmove){const from=d.lmove,to=$('#ldMoveTo').value,A=lday(from),B=lday(to);const keys=['menu','off','note','guests','absent','over','fixed','paid','auto','src'];
     const pick=o=>Object.fromEntries(keys.map(k=>[k,o?o[k]:undefined]).filter(([,v])=>v!==undefined));const a=pick(A),b=pick(B);
@@ -2057,6 +2072,7 @@ document.addEventListener('click',async e=>{
     case 'logout':if(UNSUB)UNSUB();UNSUB=null;ORG=null;ready=false;await ST.signOut();break;
     case 'leave':if(!confirmLeave()){break}if(UNSUB)UNSUB();UNSUB=null;ORG=null;ready=false;S={me:null,org:null,members:[],requests:[],orders:[],surveys:[],lunch:[]};await ST.leaveOrg();view='setup';render();break;
     case 'joinOrg':{const nm=$('#jName').value.trim(),cd=$('#jCode').value.trim();if(!nm||!cd){toast('이름과 참여 코드를 넣어 주세요');return}t.disabled=true;try{ORG=await ST.joinOrg(cd,nm);listenOrg()}catch(err){t.disabled=false;toast(errMsg(err))}break}
+    case 'fixApply':fixApply();break;
     case 'hsdFetch':hsdFetch(true);break;
     case 'dutyAuto':{$('#modal').innerHTML='';const n=dutyAuto(false);toast(n?`✨ ${n}일에 당직자를 넣었어요`:'빈 당직 날이 없어요');render();break}
     case 'dutyAutoAll':if(!confirm('오늘 이후 당직자를 다시 고르게 배정할까요? (지원금을 이미 준비 · 지급한 날은 그대로)'))break;{const n=dutyAuto(true);toast(`🔄 ${n}일을 다시 배정했어요`);render();break}
