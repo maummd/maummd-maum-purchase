@@ -1429,8 +1429,13 @@ function lastSeenMap(){const L={};S.lunch.forEach(d=>{if(d.id.startsWith('d-')&&
 function candMenus(c){const ex=(c.autoExclude||[]).map(nz),last=lastSeenMap(),yr=ymd(addDays(new Date(),-365));
   return c.menus.filter(m=>!NOT_MENU.test(m.name)).filter(m=>{const ls=last[nz(m.name)];return ls?ls>=yr:m.src!=='import'}).map(m=>m.name).filter(n=>!/^반찬|^단품|미니반찬/.test(n.replace(/\s/g,''))||(c.autoInclude||[]).map(nz).includes(nz(n))).filter(n=>!ex.includes(nz(n)))}
 // 한 메뉴의 점수와 이유
+// 📌 요일별 고정: 그 요일엔 이름에 그 말이 들어간 메뉴만 (예: 수요일 = 도련님 같은 사각 도시락)
+const DAYFIX_KINDS=[['도련님','🍱 도련님 (사각 도시락)'],['마요','마요'],['덮밥','덮밥'],['볶음밥','볶음밥'],['비빔밥','비빔밥'],['카레','카레'],['치킨','치킨'],['돈가스','돈가스'],['제육','제육']];
+const dayFix=(c,ds)=>{const w=new Date(ds+'T00:00').getDay();const r=((c||LC()||{}).dayFix||{})[w];return r&&r.kw?r:null};
+const fixHit=(menu,r)=>String(r.kw).split(/[,·\/]/).map(x=>nz(x.trim())).filter(Boolean).some(k=>nz(menu).includes(k));
 function scoreMenu(menu,ds,ctx){
   const c=LC(),R=LR(),P=ctx.prefs,why=[];let sc=0;
+  {const fx=dayFix(c,ds);if(fx){if(fixHit(menu,fx)){sc+=4;why.push(`📌 ${DOWK[new Date(ds+'T00:00').getDay()]}요일 ${fx.kw}`)}else{sc-=100;why.push(`${DOWK[new Date(ds+'T00:00').getDay()]}요일은 ${fx.kw} 고정`)}}}
   const people=c.members.filter(p=>p.active!==false);
   const subs=[],center=[],skip=[];
   people.forEach(p=>{const r=R.rules.find(r=>ruleHit(r.match,menu)&&r.people.includes(p.name));if(!r)return;const it=resolveItem(r.sub);if(it.skip)skip.push(p.name);else if(it.store)subs.push(p.name);else center.push(p.name)});
@@ -1474,7 +1479,7 @@ function autoRender(){
   const P=autoPlan,title=P.title,ov=!!(document.getElementById('auOver')&&document.getElementById('auOver').checked);
   const L=P.list,c=LC();
   modal(`<h3>✨ ${esc(title)} 메뉴 추천</h3>
-   <p class="muted">주문 요일: ${orderDays(c).map(w=>DOWK[w]).join(' · ')} · 이미 정한 날과 X(휴일) 날은 그대로 둬요. 날마다 다른 후보로 바꿀 수 있어요.</p>
+   <p class="muted">주문 요일: ${orderDays(c).map(w=>DOWK[w]).join(' · ')}${Object.entries(c.dayFix||{}).filter(([,r])=>r&&r.kw).map(([w,r])=>` · 📌 ${DOWK[w]} ${esc(r.kw)}`).join('')} · 이미 정한 날과 X(휴일) 날은 그대로 둬요. 날마다 다른 후보로 바꿀 수 있어요.</p>
    <label class="row" style="gap:8px;margin:8px 0"><input type="checkbox" id="auOver" ${ov?'checked':''} style="width:20px;height:20px">이미 메뉴를 정한 날도 새로 추천</label>
    <label class="row" style="gap:8px;margin:8px 0"><input type="checkbox" id="auPast" ${auSkipPast()?'checked':''} style="width:20px;height:20px">이미 지난 날은 추천에서 빼기${P.skipped?` <small class="muted">(${P.skipped}일 뺌)</small>`:''}</label>
    ${L.length?`<div style="max-height:46vh;overflow:auto">${L.map((x,i)=>`<div class="ord"><div class="row" style="justify-content:space-between"><b>${md(x.date)}</b><select class="auPick" data-i="${i}" style="width:62%;font-size:14.5px;padding:7px">${x.top.map(t=>`<option value="${esc(t.menu)}" ${t.menu===x.pick?'selected':''}>${esc(t.menu)} (${t.score>0?'+':''}${t.score})</option>`).join('')}</select></div>
@@ -1515,6 +1520,9 @@ function ruleCard(c){const ch=c.sent?sheetChanges():[],od=orderDays(c),days=lunc
   return `<div class="card" style="border-color:var(--warn)"><h2>📩 주문 규칙 · 문자</h2>
    <ol class="steps" style="margin:0 0 8px"><li><b>3주씩</b> 도시락 식단표를 업체에 문자로 보내요.</li><li><b>요일 · 메뉴 · 수량</b>이 바뀌면 변동사항을 문자로 보내요.</li><li>당일 추가 · 변경은 <b>오전 ${esc(String(c.deadline||'10:00'))} 전</b>에 연락해요.</li></ol>
    <label class="f">주문 요일 (누르면 켜고 꺼요 · 토 · 일도 돼요)</label><div class="lt-days" style="margin:0">${[1,2,3,4,5,6,0].map(w=>`<button class="lt-day ${od.includes(w)?'on':''} ${w===6?'sat':w===0?'sun':''}" data-auday="${w}" aria-pressed="${od.includes(w)}">${DOWK[w]}</button>`).join('')}</div>
+   <label class="f">📌 요일별 고정 메뉴 <small class="muted">자동 추천 · AI 추천이 그 요일엔 이 종류만 골라요</small></label>
+   <div style="display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center">${od.map(w=>{const r=(c.dayFix||{})[w]||{},known=DAYFIX_KINDS.some(([k])=>k===r.kw);return `<b>${DOWK[w]}</b><div class="row" style="gap:6px"><select data-dayfix="${w}" class="grow" style="min-width:0"><option value="">자유 (고정 안 함)</option>${DAYFIX_KINDS.map(([k,t])=>`<option value="${esc(k)}" ${r.kw===k?'selected':''}>${esc(t)}</option>`).join('')}<option value="__own" ${r.kw&&!known?'selected':''}>✏️ 직접 적기${r.kw&&!known?` (${esc(r.kw)})`:''}</option></select></div>`}).join('')}</div>
+   <p class="muted" style="margin:4px 0 0;font-size:12.5px">예: 수요일 → 🍱 도련님. 여러 개는 직접 적기에서 쉼표로 (예: 도련님, 고기고기).</p>
    <p class="muted" style="margin-top:6px;font-size:13px">받는 사람: ${esc(curStore(c).mobileName||curStore(c).name||'')} ${smsTarget(c)?esc(smsTarget(c)):'<b style="color:#B03A3A">휴대폰 번호 없음 — 문자 보낼 때 물어봐요</b>'}${c.sent?` · 마지막 식단표 ${md(c.sent.from)}~${md(c.sent.to)} (${esc((c.sent.at||'').slice(5,10).replace('-','/'))} 보냄)`:''}</p>
    <label class="f">식단표 보낼 때 인사말</label><input data-lc="sheetMsg" value="${esc(sheetGreeting())}">
    <div class="lt-acts"><button class="lt-act a1" data-act="smsSheet"><span>📩</span><b>3주 식단표 보내기</b><small>${md(days[0])}부터 · 사진으로</small></button><button class="lt-act a2" data-act="smsChanges" ${ch.length?'':'disabled'}><span>🔁</span><b>변동사항 문자</b><small>${ch.length?`바뀐 것 ${ch.length}건`:'바뀐 것 없음'}</small></button><button class="lt-act a3" data-act="smsSheetText"><span>💬</span><b>식단표 글자로</b><small>사진 없이 보내기</small></button></div>
@@ -2106,6 +2114,8 @@ document.addEventListener('change',e=>{
   if(el.id==='repMonth'){repMonth=el.value;render();return}
   if(el.id==='expFrom'||el.id==='expTo'){if(el.id==='expFrom')expFrom=el.value;else expTo=el.value;if(expFrom>expTo){const t=expFrom;expFrom=expTo;expTo=t}const y=scrollY;render();scrollTo(0,y);return}
   if(el.id==='auOver'&&autoPlan){autoPreview(autoPlan.title,autoPlan.days);return}
+  if(el.dataset&&el.dataset.dayfix!==undefined){const c=LC();if(!c)return;const w=el.dataset.dayfix;let v=el.value;if(v==='__own'){v=(prompt('이 요일에 고정할 메뉴 이름에 들어가는 말 (쉼표로 여러 개)',((c.dayFix||{})[w]||{}).kw||'')||'').trim();if(!v){render();return}}
+    c.dayFix={...(c.dayFix||{})};if(v)c.dayFix[w]={kw:v};else delete c.dayFix[w];save();render();toast(v?`📌 ${DOWK[w]}요일은 ${v} 메뉴로 추천해요`:`${DOWK[w]}요일 고정을 풀었어요`);return}
   if(el.id==='auPast'&&autoPlan){try{localStorage.setItem('mp-au-past',el.checked?'1':'0')}catch(e){}autoPreview(autoPlan.title,autoPlan.days);return}
   if(el.id==='expDetail'){expDetail=el.checked;return}
   if(el.id==='rSv'){const s=S.surveys.find(x=>x.id===el.value);if(s&&s.site&&s.site!=='all')$('#fSite').value=s.site;return}
