@@ -502,10 +502,33 @@ function dutyAuto(redo){const mem=dutyMembers();if(!mem.length){toast('구성원
     const c=mem.filter(nm=>!onLeave(nm,ds)).sort((a,b)=>cnt[a]-cnt[b]||String(last[a]).localeCompare(String(last[b]))||mem.indexOf(a)-mem.indexOf(b));if(!c.length)return;
     const who=c[0];cnt[who]++;last[who]=ds;const doc={...L,who};const i=S.lunch.findIndex(x=>x.id===doc.id);if(i<0)S.lunch.push(doc);else S.lunch[i]=doc;n++});
   save();return n}
+// 📥 기존 당직표(엑셀 · 사진 · 워드 · PDF · 한글)에서 날짜 + 이름을 읽어 넣어요. 넣은 기록은 자동 배정이 '누가 몇 번 했는지' 셀 때 그대로 쓰여요
+let dutyImpData=null;
+function dutyFindDate(t){t=String(t||'');const now=new Date();let m=t.match(/(20\d{2})\s*[-.\/년]\s*(\d{1,2})\s*[-.\/월]\s*(\d{1,2})/);let y,mo,d;
+  if(m){y=+m[1];mo=+m[2];d=+m[3]}else{m=t.match(/(\d{1,2})\s*(?:\/|월\s*)\s*(\d{1,2})\s*일?/);if(!m)return '';mo=+m[1];d=+m[2];y=now.getFullYear();if(mo<now.getMonth()+1-6)y++;else if(mo>now.getMonth()+1+6)y--}
+  if(mo<1||mo>12||d<1||d>31)return '';return `${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`}
+async function dutyImport(){let M;try{M=await loadReader()}catch(e){toast(e.message);return}const f=await M.pickFile();if(!f)return;
+  modal(`<h3>📥 당직표 읽는 중…</h3><p class="muted" id="dtProg">${esc(f.name)}</p>`);
+  try{const R=await M.read(f,t=>{const e=document.getElementById('dtProg');if(e)e.textContent=t});const mem=dutyMembers();
+    const rows=[...(R.tables||[]).flatMap(T=>(T.rows||[]).map(r=>r.map(v=>String(v==null?'':v)))),...(R.pages||[]).flatMap(pg=>M.rowsFromItems(pg.items||[]))];
+    const found=new Map();rows.forEach(r=>{const line=r.join(' ');const ds=dutyFindDate(line);if(!ds)return;let who='';
+      for(const c of r){const t=String(c).replace(/\s/g,'');const hit=mem.find(n=>t.includes(n.replace(/\s/g,'')))||(t.length>=2&&t.length<=5&&/[가-힣]/.test(t)?M.closest(t,mem,0.6):'');if(hit){who=hit;break}}
+      if(who&&!found.has(ds))found.set(ds,who)});
+    if(!found.size)throw new Error('날짜와 구성원 이름이 같이 적힌 줄을 찾지 못했어요. "12/7 홍길동"처럼 날짜와 이름이 한 줄에 있어야 해요. 이름은 설정의 구성원 이름과 같아야 해요.');
+    dutyImpData=[...found.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([ds,who])=>({ds,who,on:true}));
+    const cnt={};dutyImpData.forEach(x=>cnt[x.who]=(cnt[x.who]||0)+1);
+    modal(`<h3>📥 기존 당직표 불러오기</h3><p class="muted" style="margin:0 0 6px">${esc(f.name)} · ${dutyImpData.length}일 읽음 · ${Object.entries(cnt).map(([n,c])=>`${esc(n)} ${c}번`).join(' · ')}</p>
+     <div style="max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:10px">${dutyImpData.map((x,i)=>{const d=new Date(x.ds+'T00:00');return `<label class="row" style="gap:8px;padding:7px 10px;border-bottom:1px solid var(--line);align-items:center"><input type="checkbox" data-dti="${i}" checked style="width:auto"><span style="min-width:96px">${d.getFullYear()}. ${d.getMonth()+1}/${d.getDate()} (${DOWN[d.getDay()]})</span><select data-dtw="${i}" class="grow">${mem.map(n=>`<option ${n===x.who?'selected':''}>${esc(n)}</option>`).join('')}</select></label>`}).join('')}</div>
+     <p class="muted" style="font-size:12.5px">지난 당직은 ‘누가 몇 번 했는지’ 기록이 돼서, ✨ 자동 배정이 덜 한 사람부터 고르게 넣어요. 원래 당직 요일이 아닌 날은 당직 날로 추가돼요.</p>
+     <div class="row" style="gap:6px"><button class="btn grow" data-act="dutyImpApply">넣기</button><button class="btn ghost" data-act="closeModal">취소</button></div>`)}
+  catch(e){modal(`<h3>읽지 못했어요</h3><p>${esc(e.message||String(e))}</p><div class="row" style="justify-content:flex-end"><button class="btn" data-act="closeModal">닫기</button></div>`)}}
+function dutyImpApply(){if(!dutyImpData)return;let n=0;dutyImpData.forEach((x,i)=>{const on=document.querySelector(`[data-dti="${i}"]`),w=document.querySelector(`[data-dtw="${i}"]`);if(on&&!on.checked)return;const who=w?w.value:x.who;
+    const L=DL(x.ds),doc={...L,who};if(!isDuty(x.ds))doc.extra=true;delete doc.off;const j=S.lunch.findIndex(y=>y.id===doc.id);if(j<0)S.lunch.push(doc);else S.lunch[j]=doc;n++});
+  dutyImpData=null;save();closeModal();render();toast(`📥 당직 ${n}일을 넣었어요`)}
 function dutyListCard(sel){const dates=dutyDates(ymd(new Date()),2).slice(0,10);const mem=dutyMembers();const empty=dates.filter(ds=>!DL(ds).who).length;
   return `<div class="card"><div class="spread"><h2 style="margin:0">🗓️ 당직표</h2><span class="muted" style="font-size:13px">${empty?`빈 날 ${empty}일`:'모두 배정됨'}</span></div>
    <div style="margin:8px 0">${dates.map(ds=>{const L=DL(ds),d=new Date(ds+'T00:00');return `<button class="btn ghost" data-act="dutyGo" data-ds="${ds}" style="display:flex;justify-content:space-between;width:100%;margin-bottom:4px;padding:8px 12px;${ds===sel?'outline:2px solid #2F5D50':''}"><span>${d.getMonth()+1}/${d.getDate()} (${DOWN[d.getDay()]})${L.extra?' · 대체':''}</span><b style="color:${L.who?'#2F5D50':'#B03A2E'}">${L.who?esc(L.who):'미정'}</b></button>`}).join('')||'<p class="muted">다가오는 당직 날이 없어요.</p>'}</div>
-   <div class="row w" style="gap:6px"><button class="btn" data-act="dutyAuto" ${mem.length?'':'disabled'}>✨ 빈 날 자동 배정</button><button class="btn ghost" data-act="dutyAutoAll" ${mem.length?'':'disabled'}>🔄 다시 고르게</button></div>
+   <div class="row w" style="gap:6px"><button class="btn" data-act="dutyAuto" ${mem.length?'':'disabled'}>✨ 빈 날 자동 배정</button><button class="btn ghost" data-act="dutyAutoAll" ${mem.length?'':'disabled'}>🔄 다시 고르게</button><button class="btn ghost" data-act="dutyImp" ${mem.length?'':'disabled'}>📥 기존 당직표 불러오기</button></div>
    <p class="muted" style="font-size:12.5px;margin:6px 0 0">이번 달 · 다음 달 당직 날에 휴가인 사람은 빼고, 적게 한 사람부터 돌아가며 넣어요. 쉬는 날(오프)은 달력에서 날짜를 눌러 바꿔요.</p></div>`}
 function dayManage(ds){const d=new Date(ds+'T00:00'),L=DL(ds),C=DC(),reg=d.getDay()===+C.day,duty=isDuty(ds),admin=has('admin'),me=S.me&&S.me.id;
   const lv=window.MLeave?MLeave.on(S.leaves,ds):[];
@@ -2265,6 +2288,8 @@ document.addEventListener('click',async e=>{
     case 'shareSheet':shareSheet();break;
     case 'hsdPaste':{const t=($('#hsdPaste')||{}).value||'';if(!t.trim()){toast('한솥 메뉴 화면 글을 붙여 넣어 주세요');break}hsdApply(t,true);break}
     case 'hsdFetch':hsdCloud(true);break;
+    case 'dutyImp':dutyImport();break;
+    case 'dutyImpApply':dutyImpApply();break;
     case 'dutyAuto':{$('#modal').innerHTML='';const n=dutyAuto(false);toast(n?`✨ ${n}일에 당직자를 넣었어요`:'빈 당직 날이 없어요');render();break}
     case 'dutyAutoAll':if(!confirm('오늘 이후 당직자를 다시 고르게 배정할까요? (지원금을 이미 준비 · 지급한 날은 그대로)'))break;{const n=dutyAuto(true);toast(`🔄 ${n}일을 다시 배정했어요`);render();break}
     case 'lvGuide':window.MLeave&&MLeave.guide('#2F5D50');break;
