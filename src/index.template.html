@@ -1148,8 +1148,8 @@ function pickNew(arr,d){if(!d.newPick||!arr.length)return;const m=newMenus().fin
   const main=arr.find(l=>l.name!==m.name&&l.qty>0);if(!main)return;main.qty-=1;
   const ex=arr.find(l=>l.name===m.name);if(ex)ex.qty+=1;else arr.push({name:m.name,qty:1,price:+m.price||priceOf(m.name),isNew:true});
   for(let i=arr.length-1;i>=0;i--)if(arr[i].qty<=0)arr.splice(i,1)}
-// 2026년 11월 한솥 신메뉴 (한솥 발표 · 공개 정보 기준, 매장마다 가격이 다를 수 있어요)
-const HSD_NEW_SUGGEST=[{name:'제육 잡채밥',price:6900,month:'2026-11'},{name:'벌교꼬막 비빔밥',price:7800,month:'2026-11'},{name:'치킨마요 제육볶음 콤보',price:7400,month:'2026-11'},{name:'치킨마요 돈까스도련님 콤보',price:7700,month:'2026-11'},{name:'더블 제육 잡채밥',price:9900,month:'2026-11'}];
+// 한솥 신메뉴 (한솥 홈페이지 공개 정보 기준, 매장마다 가격이 다를 수 있어요) — 새 달이 먼저
+const HSD_NEW_SUGGEST=[{name:'마늘간장 치밥',price:6500,month:'2026-12'},{name:'칠리마요 치밥',price:6500,month:'2026-12'},{name:'치킨난반 덮밥',price:6200,month:'2026-12'},{name:'빅치킨마요 묵은지 김치찌개 정식',price:8300,month:'2026-12'},{name:'제육 잡채밥',price:6900,month:'2026-11'},{name:'벌교꼬막 비빔밥',price:7800,month:'2026-11'},{name:'치킨마요 제육볶음 콤보',price:7400,month:'2026-11'},{name:'치킨마요 돈까스도련님 콤보',price:7700,month:'2026-11'},{name:'더블 제육 잡채밥',price:9900,month:'2026-11'}];
 const HSD_MENU_URL='https://www.hsd.co.kr/menu/menu_list';
 let sgSel=null;
 let sgDraft=null; // 저장 전 고친 내용 {ds,menu,off,adj,newPick}
@@ -1183,7 +1183,8 @@ function addNewMenu(n,pr,mo){const c=LC();c.newMenus=c.newMenus||[];if(c.newMenu
 function newMenuCard(c){const nm=newMenus(),have=new Set(nm.map(m=>nz(m.name))),sug=HSD_NEW_SUGGEST.filter(m=>!have.has(nz(m.name)));
   return `<div class="card"><h2>🆕 한솥 신메뉴</h2><p class="muted" style="margin:0 0 8px">한솥은 달마다 신메뉴가 나와요. <b>6천원대</b> 신메뉴는 주문표 칸을 눌러 <b>원하는 만큼</b>씩 넣을 수 있어요 (메인 메뉴 1개를 바꿔서 인원 수는 그대로).</p>
    ${nm.length?nm.map((m,i)=>`<div class="row" style="padding:6px 0;border-top:1px solid var(--line)"><span class="grow"><b>${esc(m.name)}</b> ${won(m.price)} ${NEW_OK(m.price)?'<span class="bd ok">6천원대 · 제한 없이 넣기</span>':'<span class="bd">6천원대 아님</span>'}${m.month?` <small class="muted">${+m.month.slice(5,7)}월</small>`:''}</span><button class="btn sm ghost" data-newdel="${i}" aria-label="지우기">🗑️</button></div>`).join(''):'<p class="muted">아직 넣은 신메뉴가 없어요.</p>'}
-   ${sug.length?`<p class="muted" style="margin:10px 0 4px;font-size:13px">이번 달 한솥 신메뉴 (공개된 정보 · 매장 가격 확인)</p><div class="row w" style="gap:6px">${sug.map(m=>`<button class="chip" data-newsug="${esc(m.name)}|${m.price}|${m.month}">＋ ${esc(m.name)} ${won(m.price)}</button>`).join('')}</div>`:''}
+   ${sug.length?(()=>{const ms=[...new Set(sug.map(m=>m.month))].sort().reverse();return ms.map((mo,i)=>{const L=sug.filter(m=>m.month===mo),ok6=L.filter(m=>NEW_OK(m.price));const body=`<div class="row w" style="gap:6px">${L.map(m=>`<button class="chip" data-newsug="${esc(m.name)}|${m.price}|${m.month}">＋ ${esc(m.name)} ${won(m.price)}${NEW_OK(m.price)?'':' <small>(6천원대 아님)</small>'}</button>`).join('')}</div>${ok6.length>1?`<button class="btn sm" data-newsugall="${mo}" style="margin-top:6px">＋ ${+mo.slice(5)}월 6천원대 신메뉴 ${ok6.length}개 한 번에 넣기</button>`:''}`;
+     return i===0?`<p class="muted" style="margin:10px 0 4px;font-size:13px">🆕 ${+mo.slice(5)}월 한솥 신메뉴 (한솥 홈페이지 · 매장 가격 확인)</p>${body}`:`<details style="margin-top:8px"><summary class="muted" style="font-size:13px">${+mo.slice(5)}월 신메뉴 ${L.length}개</summary>${body}</details>`}).join('')})():''}
    <div class="row w" style="gap:6px;margin-top:10px"><input id="nmName" class="grow" placeholder="신메뉴 이름" style="min-width:140px"><input id="nmPrice" type="number" placeholder="가격" style="width:96px"><button class="btn sm" data-act="newAdd">추가</button></div>
    <button class="btn ghost" data-act="hsdOpen" style="width:100%;margin-top:8px">🔎 한솥 홈페이지에서 신메뉴 · 가격 보기</button></div>`}
 const orderLine=pl=>pl.lines.map((l,i)=>`${i?'+ ':''}${l.name} ${l.qty}개`).join(' ');
@@ -1858,6 +1859,7 @@ document.addEventListener('click',async e=>{
     if(x.menu!==nd.menu&&x.fixed)delete nd.fixed;
     const i=S.lunch.findIndex(y=>y.id===nd.id);if(i<0)S.lunch.push(nd);else S.lunch[i]=nd;save();sgStart(ds);render();
     const pl=planDay(ds);toast(`💾 ${md(ds)} 저장 — ${pl?orderLine(pl):'주문 안 함'}`);return}
+  if(d.newsugall){const L=HSD_NEW_SUGGEST.filter(m=>m.month===d.newsugall&&NEW_OK(m.price)),c=LC();c.newMenus=c.newMenus||[];let n=0;L.forEach(m=>{if(!c.newMenus.some(x=>nz(x.name)===nz(m.name))){c.newMenus.push({name:m.name,price:m.price,month:m.month});n++}});save();render();toast(n?`🆕 신메뉴 ${n}개를 넣었어요 — 주문표 칸에서 원하는 만큼 넣어요`:'이미 다 들어 있어요');return}
   if(d.newdel!==undefined){const c=LC();const m=(c.newMenus||[])[+d.newdel];if(!m)return;c.newMenus.splice(+d.newdel,1);S.lunch.filter(x=>x.newPick===m.name).forEach(x=>delete x.newPick);save();render();toast(`${m.name}을 신메뉴에서 뺐어요`);return}
   if(d.newsug){const [n,pr,mo]=d.newsug.split('|');addNewMenu(n,+pr,mo);return}
   if(d.lsave){const ds=d.lsave,old=lday(ds)||{id:'d-'+ds,date:ds};const offNote=$('#ldOffNote').value.trim();
